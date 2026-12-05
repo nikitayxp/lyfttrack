@@ -254,13 +254,13 @@
   },
   "app/app/(tabs)/profile.tsx": {
     "curly": {
-      "count": 13
+      "count": 7
     },
     "import/consistent-type-specifier-style": {
-      "count": 8
+      "count": 7
     },
     "no-console": {
-      "count": 12
+      "count": 11
     },
     "quality/no-known-value-widening": {
       "count": 4
@@ -287,7 +287,7 @@
       "count": 7
     },
     "typescript/use-unknown-in-catch-callback-variable": {
-      "count": 3
+      "count": 2
     }
   },
   "app/app/(tabs)/profile/edit.tsx": {
@@ -959,6 +959,11 @@
       "count": 3
     },
     "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useProfileWorkoutHistory.ts": {
+    "no-console": {
       "count": 1
     }
   },

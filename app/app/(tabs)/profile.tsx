@@ -1,3 +1,4 @@
+import { useProfileWorkoutHistory } from '@/hooks/useProfileWorkoutHistory';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -39,10 +40,7 @@ import { HistoryJumpBar } from '@/components/history/HistoryJumpBar';
 import {
   getErrorMessage,
   getUserWorkoutMonthBuckets,
-  getUserWorkouts,
-  getUserWorkoutRecordCounts,
   type WorkoutFeedItem,
-  type WorkoutListFilter,
   type WorkoutMonthBucket,
 } from '@/services/workoutService';
 import { useAppToast } from '@/context/ToastContext';
@@ -56,7 +54,6 @@ import { showAlert } from '@/utils/showAlert';
 const palette = Colors.dark;
 const SCREEN_BG = palette.bgPrimary;
 const CARD_BG = palette.surface;
-const HISTORY_PAGE_SIZE = 20;
 const MAX_WEIGHT_HISTORY_ITEMS = 30;
 
 function createWeightUiTraceId(scope: 'profile'): string {
@@ -222,35 +219,25 @@ export default function ProfileScreen() {
   const [authUserId, setAuthUserId] = useState<string | null>(null);
   const [email, setEmail] = useState('');
 
-  const [workouts, setWorkouts] = useState<WorkoutFeedItem[]>([]);
   const [weightHistory, setWeightHistory] = useState<BodyMeasurementEntry[]>([]);
   const [allTimePrs, setAllTimePrs] = useState<AllTimePR[]>([]);
   const [trophySelection, setTrophySelection] = useState<{ exerciseId: string | null } | null>(null);
   const openTrophy = useCallback((record: AllTimePR) => setTrophySelection({ exerciseId: record.exerciseId }), []);
   const openTrophyCollection = useCallback(() => setTrophySelection({ exerciseId: null }), []);
   useEffect(() => setTrophySelection(null), [authUserId]);
-  const [historyError, setHistoryError] = useState<string | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [performanceError, setPerformanceError] = useState<string | null>(null);
 
-  const [isLoadingHistory, setIsLoadingHistory] = useState(true);
   const [isLoadingPerformance, setIsLoadingPerformance] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [isWeightModalVisible, setIsWeightModalVisible] = useState(false);
   const [weightInput, setWeightInput] = useState('');
   const [isSavingWeight, setIsSavingWeight] = useState(false);
-  const [currentPage, setCurrentPage] = useState(0);
-  const [hasMore, setHasMore] = useState(false);
   const [historySearchInput, setHistorySearchInput] = useState('');
   const [historySearch, setHistorySearch] = useState('');
   const [historyPeriodKey, setHistoryPeriodKey] = useState<string | null>(null);
   const [historyMonths, setHistoryMonths] = useState<WorkoutMonthBucket[]>([]);
   const bootstrapRequestRef = useRef(0);
-  const historyFilterRef = useRef<WorkoutListFilter>({});
-  const historyRequestRef = useRef(0);
-  const historyRecordsEpochRef = useRef(0);
-  const lastHistoryFilterRef = useRef<string | null>(null);
   const hasFocusedProfileRef = useRef(false);
   const [optimisticLikeState, setOptimisticLikeState] = useState<Record<string, FeedLikeInteractionState>>({});
   const { commentsByWorkoutId, setCommentsByWorkoutId, commentCountByWorkoutId, setCommentCountByWorkoutId, hasMoreCommentsByWorkoutId, isCommentsLoading, isLoadingMoreComments, commentsError, setCommentsError, loadCommentsForWorkout } = useWorkoutComments();
@@ -259,9 +246,49 @@ export default function ProfileScreen() {
   const [commentInputValue, setCommentInputValue] = useState('');
   const [currentCommentAuthor, setCurrentCommentAuthor] = useState<CommentAuthorProfile | null>(null);
 
-  useLayoutEffect(() => {
-    historyFilterRef.current = { periodKey: historyPeriodKey, search: historySearch };
-  }, [historyPeriodKey, historySearch]);
+  const resetHistoryInteractions = useCallback((data: WorkoutFeedItem[]) => {
+    setOptimisticLikeState((currentState) => {
+      const validWorkoutIds = new Set(data.map((item) => item.id));
+      const nextState: Record<string, FeedLikeInteractionState> = {};
+
+      for (const [workoutId, state] of Object.entries(currentState)) {
+        if (validWorkoutIds.has(workoutId)) {
+          nextState[workoutId] = state;
+        }
+      }
+
+      return nextState;
+    });
+
+    setCommentsByWorkoutId((currentState) => {
+      const validWorkoutIds = new Set(data.map((item) => item.id));
+      const nextState: Record<string, WorkoutCommentWithProfile[]> = {};
+
+      for (const [workoutId, state] of Object.entries(currentState)) {
+        if (validWorkoutIds.has(workoutId)) {
+          nextState[workoutId] = state;
+        }
+      }
+
+      return nextState;
+    });
+
+    setCommentCountByWorkoutId((currentState) => {
+      const validWorkoutIds = new Set(data.map((item) => item.id));
+      const nextState: Record<string, number> = {};
+
+      for (const [workoutId, state] of Object.entries(currentState)) {
+        if (validWorkoutIds.has(workoutId)) {
+          nextState[workoutId] = state;
+        }
+      }
+
+      return nextState;
+    });
+  }, [setCommentsByWorkoutId, setCommentCountByWorkoutId]);
+
+  const { workouts, historyError, isLoadingHistory, isLoadingMore, reloadHistory, loadNextHistoryPage, removeWorkout, stopInitialLoad } =
+    useProfileWorkoutHistory(authUserId, historyPeriodKey, historySearch, resetHistoryInteractions);
 
   const displayName = useMemo(() => {
     const profileName = profile?.full_name?.trim() || profile?.username?.trim() || '';
@@ -307,114 +334,6 @@ export default function ProfileScreen() {
     return t('profile.trendDown', { delta });
   }, [t, weightTrend.deltaKg, weightTrend.trend]);
 
-  const loadUserHistoryPage = useCallback(async (userId: string, pageToLoad: number, mode: 'reset' | 'append') => {
-    if (mode === 'reset') historyRecordsEpochRef.current += 1;
-    const epoch = historyRecordsEpochRef.current;
-    const request = ++historyRequestRef.current;
-    const filter = { ...historyFilterRef.current };
-    lastHistoryFilterRef.current = JSON.stringify([userId, filter.periodKey ?? null, filter.search ?? '']);
-    if (mode === 'reset') {
-      setIsLoadingHistory(true);
-      setHistoryError(null);
-    }
-
-    try {
-      const data = await getUserWorkouts(userId, pageToLoad, HISTORY_PAGE_SIZE, filter, { deferRecords: true });
-      if (request !== historyRequestRef.current) return;
-
-      if (data.length) {
-        const originals = new Map(data.map(item => [item.id, item]));
-        void getUserWorkoutRecordCounts(data).then(counts => {
-          if (epoch !== historyRecordsEpochRef.current) return;
-          setWorkouts(current => current.map(item => originals.get(item.id) === item
-            ? { ...item, prCount: counts.get(item.id) ?? 0 }
-            : item));
-        }).catch(error => {
-          if (epoch === historyRecordsEpochRef.current) {
-            console.warn('[workout-records] Unable to enrich history', { message: getErrorMessage(error) });
-          }
-        });
-      }
-
-
-      if (mode === 'reset') {
-        setWorkouts(data);
-        setCurrentPage(0);
-        setHasMore(data.length === HISTORY_PAGE_SIZE);
-
-        setOptimisticLikeState((currentState) => {
-          const validWorkoutIds = new Set(data.map((item) => item.id));
-          const nextState: Record<string, FeedLikeInteractionState> = {};
-
-          for (const [workoutId, state] of Object.entries(currentState)) {
-            if (validWorkoutIds.has(workoutId)) {
-              nextState[workoutId] = state;
-            }
-          }
-
-          return nextState;
-        });
-
-        setCommentsByWorkoutId((currentState) => {
-          const validWorkoutIds = new Set(data.map((item) => item.id));
-          const nextState: Record<string, WorkoutCommentWithProfile[]> = {};
-
-          for (const [workoutId, state] of Object.entries(currentState)) {
-            if (validWorkoutIds.has(workoutId)) {
-              nextState[workoutId] = state;
-            }
-          }
-
-          return nextState;
-        });
-
-        setCommentCountByWorkoutId((currentState) => {
-          const validWorkoutIds = new Set(data.map((item) => item.id));
-          const nextState: Record<string, number> = {};
-
-          for (const [workoutId, state] of Object.entries(currentState)) {
-            if (validWorkoutIds.has(workoutId)) {
-              nextState[workoutId] = state;
-            }
-          }
-
-          return nextState;
-        });
-
-        return;
-      }
-
-      if (data.length === 0) {
-        setHasMore(false);
-        return;
-      }
-
-      setWorkouts((currentValue) => {
-        const byId = new Map<string, WorkoutFeedItem>();
-
-        for (const item of currentValue) {
-          byId.set(item.id, item);
-        }
-
-        for (const item of data) {
-          byId.set(item.id, item);
-        }
-
-        return [...byId.values()];
-      });
-
-      setCurrentPage(pageToLoad);
-      setHasMore(data.length === HISTORY_PAGE_SIZE);
-    } catch (error) {
-      if (request === historyRequestRef.current) {
-        setHistoryError(getErrorMessage(error));
-        if (mode === 'reset') setHasMore(false);
-      }
-    } finally {
-      if (mode === 'reset' && request === historyRequestRef.current) setIsLoadingHistory(false);
-    }
-  }, [setCommentsByWorkoutId, setCommentCountByWorkoutId]);
-
   const loadPerformanceData = useCallback(async () => {
     setIsLoadingPerformance(true);
     setPerformanceError(null);
@@ -456,13 +375,13 @@ export default function ProfileScreen() {
     const authUser = await authUserRequest.catch(error => {
       if (request === bootstrapRequestRef.current) {
         setProfileError(getErrorMessage(error));
-        setIsLoadingHistory(false);
+        stopInitialLoad();
       }
       return null;
     });
     if (!authUser || request !== bootstrapRequestRef.current) return;
 
-    const initialHistoryRequest = loadUserHistoryPage(authUser.id, 0, 'reset');
+    const initialHistoryRequest = reloadHistory(authUser.id);
     setAuthUserId(authUser.id);
     setEmail(authUser.email ?? '');
     try {
@@ -481,7 +400,7 @@ export default function ProfileScreen() {
     } catch (error) {
       if (request === bootstrapRequestRef.current) setProfileError(getErrorMessage(error));
     }
-  }, [loadPerformanceData, loadUserHistoryPage]);
+  }, [loadPerformanceData, reloadHistory, stopInitialLoad]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -491,15 +410,6 @@ export default function ProfileScreen() {
     return () => clearTimeout(handle);
   }, [historySearchInput]);
 
-  useEffect(() => {
-    if (!authUserId) {
-      return;
-    }
-    const key = JSON.stringify([authUserId, historyPeriodKey, historySearch]);
-    if (lastHistoryFilterRef.current === key) return;
-    void loadUserHistoryPage(authUserId, 0, 'reset');
-  }, [historyPeriodKey, historySearch, loadUserHistoryPage, authUserId]);
-
   const bootstrapRef = useRef(bootstrap);
   useLayoutEffect(() => {
     bootstrapRef.current = bootstrap;
@@ -508,8 +418,6 @@ export default function ProfileScreen() {
     void bootstrapRef.current();
     return () => {
       bootstrapRequestRef.current += 1;
-      historyRequestRef.current += 1;
-      historyRecordsEpochRef.current += 1;
     };
   }, []);
 
@@ -519,13 +427,13 @@ export default function ProfileScreen() {
         return;
       }
 
-      setWorkouts((currentValue) => currentValue.filter((item) => item.id !== workoutId));
+      removeWorkout(workoutId);
 
       if (authUserId) {
-        await loadUserHistoryPage(authUserId, 0, 'reset');
+        await reloadHistory(authUserId);
       }
     },
-    [authUserId, confirmAndDelete, loadUserHistoryPage]
+    [authUserId, confirmAndDelete, reloadHistory, removeWorkout]
   );
 
   const refreshProfileCard = useCallback(async () => {
@@ -556,7 +464,7 @@ export default function ProfileScreen() {
     const deleteSub = DeviceEventEmitter.addListener(
       WORKOUT_DELETED_EVENT,
       ({ workoutId }: { workoutId: string }) => {
-        setWorkouts((prev) => prev.filter((w) => w.id !== workoutId));
+        removeWorkout(workoutId);
       }
     );
 
@@ -564,7 +472,7 @@ export default function ProfileScreen() {
       subscription.remove();
       deleteSub.remove();
     };
-  }, [bootstrap]);
+  }, [bootstrap, removeWorkout]);
 
   const onRefresh = useCallback(async () => {
     if (!authUserId || isLoadingHistory || isRefreshing) {
@@ -574,7 +482,7 @@ export default function ProfileScreen() {
     setIsRefreshing(true);
     try {
       await Promise.all([
-        loadUserHistoryPage(authUserId, 0, 'reset'),
+        reloadHistory(authUserId),
         loadPerformanceData(),
         getUserWorkoutMonthBuckets(authUserId).then(setHistoryMonths),
       ]);
@@ -583,21 +491,13 @@ export default function ProfileScreen() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [authUserId, isLoadingHistory, isRefreshing, loadPerformanceData, loadUserHistoryPage]);
+  }, [authUserId, isLoadingHistory, isRefreshing, loadPerformanceData, reloadHistory]);
 
-  const onEndReached = useCallback(async () => {
-    if (!authUserId || isLoadingHistory || isRefreshing || isLoadingMore || !hasMore) {
-      return;
+  const onEndReached = useCallback(() => {
+    if (authUserId && !isRefreshing) {
+      void loadNextHistoryPage(authUserId);
     }
-
-    setIsLoadingMore(true);
-
-    try {
-      await loadUserHistoryPage(authUserId, currentPage + 1, 'append');
-    } finally {
-      setIsLoadingMore(false);
-    }
-  }, [authUserId, currentPage, hasMore, isLoadingHistory, isLoadingMore, isRefreshing, loadUserHistoryPage]);
+  }, [authUserId, isRefreshing, loadNextHistoryPage]);
 
   const ensureCurrentCommentAuthor = useCallback(async (): Promise<CommentAuthorProfile | null> => {
     if (currentCommentAuthor) {

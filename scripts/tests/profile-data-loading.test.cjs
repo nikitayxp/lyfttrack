@@ -356,3 +356,23 @@ test('records from an unmounted account cannot update the next account with the 
   assert.equal(card.user_id,'other');
   assert.equal(card.prCount,2);
 });
+
+test('a new history filter can paginate while the previous filter has a pending page', async t => {
+  const fullPage = (prefix) => Array.from({ length: 20 }, (_, index) => ({
+    id: prefix + index, user_id: 'owner'
+  }));
+  let finishOldPage;
+  const app = await setup(t, (filter, page) => {
+    if (page === 0) return fullPage(filter.search || 'original-');
+    if (filter.search) return [{ id: 'filtered-next', user_id: 'owner' }];
+    return new Promise(resolve => { finishOldPage = resolve; });
+  });
+  await act(async () => { void app.tree.root.findByType('HistoryList').props.onEndReached(); });
+  assert.equal(typeof finishOldPage, 'function');
+  await app.search('filtered-');
+  await app.nextPage();
+  const ids = () => app.tree.root.findAllByType('WorkoutCard').map(card => card.props.workout.id);
+  assert.ok(ids().includes('filtered-next'));
+  await act(async () => finishOldPage([{ id: 'old-next', user_id: 'owner' }]));
+  assert.ok(!ids().includes('old-next'));
+});

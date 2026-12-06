@@ -1,4 +1,5 @@
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
+import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -26,9 +27,6 @@ import { HistoryJumpBar } from '@/components/history/HistoryJumpBar';
 import { EmptyState } from '@/components/common/EmptyState';
 import { FeedCommentsModal } from '@/components/feed/FeedCommentsModal';
 import { WorkoutFeedCard } from '@/components/feed/WorkoutFeedCard';
-import {
-  toggleLike,
-} from '@/services/interactionService';
 import { FriendActions } from '@/components/social/FriendActions';
 import { type PublicProfileView } from '@/services/profileService';
 import {
@@ -39,7 +37,7 @@ import {
   sendFriendRequest,
   type UserRelation,
 } from '@/services/socialService';
-import { getErrorMessage, type WorkoutFeedItem } from '@/services/workoutService';
+import { getErrorMessage } from '@/services/workoutService';
 import { useAppToast } from '@/context/ToastContext';
 import { confirmAction } from '@/utils/confirmAction';
 import { showAlert } from '@/utils/showAlert';
@@ -52,12 +50,6 @@ const CARD_BG = palette.surface;
 const PROFILE_ORIGIN_ROUTES: Record<string, string> = {
   athletes: '/athletes',
   social: '/social',
-};
-
-type FeedLikeInteractionState = {
-  hasLiked: boolean;
-  likesCount: number;
-  isPending: boolean;
 };
 
 function readRouteId(value: string | string[] | undefined): string | null {
@@ -127,8 +119,9 @@ export default function PublicProfileScreen() {
     getTabBarHeight(Platform.OS === 'web', insets.bottom) +
     24 +
     (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
-  const [optimisticLikeState, setOptimisticLikeState] = useState<Record<string, FeedLikeInteractionState>>(
-    {},
+  const { optimisticLikeState, handleToggleLike } = useWorkoutLikes(
+    error => showAlert(showToast, t('publicProfile.likeUpdateError'), getErrorMessage(error), 'error'),
+    profileId,
   );
   const {
     commentCountByWorkoutId, comments: selectedWorkoutComments, hasMoreComments,
@@ -171,7 +164,6 @@ export default function PublicProfileScreen() {
     setHistorySearchInput('');
     setHistorySearch('');
     setHistoryPeriodKey(null);
-    setOptimisticLikeState({});
     resetComments();
   }, [profileId, resetComments]);
 
@@ -250,81 +242,6 @@ export default function PublicProfileScreen() {
       }, 'social.errors.removeFriend');
     })();
   }, [profileId, runRelationAction, t]);
-
-  const handleToggleLike = useCallback(
-    async (workout: WorkoutFeedItem) => {
-      let previousState: FeedLikeInteractionState | undefined;
-      let optimisticState: FeedLikeInteractionState | null = null;
-
-      setOptimisticLikeState((currentState) => {
-        previousState = currentState[workout.id];
-
-        if (previousState?.isPending) {
-          return currentState;
-        }
-
-        const currentHasLiked = previousState?.hasLiked ?? workout.has_liked;
-        const currentLikesCount = previousState?.likesCount ?? workout.likes_count;
-
-        optimisticState = {
-          hasLiked: !currentHasLiked,
-          likesCount: Math.max(0, currentLikesCount + (!currentHasLiked ? 1 : -1)),
-          isPending: true,
-        };
-
-        return {
-          ...currentState,
-          [workout.id]: optimisticState,
-        };
-      });
-
-      if (!optimisticState) {
-        return;
-      }
-
-      const optimisticSnapshot = optimisticState;
-
-      try {
-        const result = await toggleLike(workout.id);
-
-        setOptimisticLikeState((currentState) => {
-          const existingState = currentState[workout.id] ?? optimisticSnapshot;
-          let resolvedLikesCount = existingState.likesCount;
-
-          if (result.liked !== existingState.hasLiked) {
-            resolvedLikesCount = Math.max(0, existingState.likesCount + (result.liked ? 1 : -1));
-          }
-
-          return {
-            ...currentState,
-            [workout.id]: {
-              hasLiked: result.liked,
-              likesCount: resolvedLikesCount,
-              isPending: false,
-            },
-          };
-        });
-      } catch (toggleError) {
-        setOptimisticLikeState((currentState) => {
-          const nextState = { ...currentState };
-
-          if (previousState) {
-            nextState[workout.id] = {
-              ...previousState,
-              isPending: false,
-            };
-          } else {
-            delete nextState[workout.id];
-          }
-
-          return nextState;
-        });
-
-        showAlert(showToast, t('publicProfile.likeUpdateError'), getErrorMessage(toggleError), 'error');
-      }
-    },
-    [showToast, t],
-  );
 
   const displayName = useMemo(
     () => profileDisplayName(profile, t('publicProfile.athleteFallback')),

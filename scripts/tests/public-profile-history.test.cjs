@@ -23,7 +23,7 @@ async function renderProfile(visibility, relation, onRefresh = () => {}, scenari
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {} },
     '@/hooks/useAthleteHistory': { useAthleteHistory: () => ({ profile: { id: 'athlete', username: 'athlete', full_name: 'Long Athlete Name', visibility }, workouts: [{ id: 'session', likes_count: 0, comments_count: 0 }], historyMonths: [{ year: 2026, month: 8, count: 125 }, { year: 2024, month: 12, count: 40 }], hasSummary: true, isLoadingProfile: false, isLoadingHistory: false, isRefreshing: false, hasMore: true, refresh: onRefresh, loadMore() {}, retryHistory() {} }) },
     '@/services/socialService': { getRelationWithUser: async id => ({ relation: id === 'other' ? 'none' : relation, requestId: 'request' }), acceptRequest: async () => { if (scenario.accept) await scenario.accept; relation = 'friends'; } },
-    '@/services/interactionService': {},
+    '@/services/interactionService': { toggleLike: scenario.toggleLike },
     '@/services/workoutService': {},
     '@/components/social/FriendActions': { FriendActions: props => React.createElement('FriendActions', props) },
     '@/components/common/EmptyState': { EmptyState: props => React.createElement('Empty', props) },
@@ -107,4 +107,32 @@ test('a pending friendship action cannot apply the previous athlete relation aft
   assert.equal(tree.root.findByType('FriendActions').props.relation, 'none');
   assert.equal(refreshed, 0);
   await act(async () => tree.unmount());
+});
+
+
+test('a late like cannot restore optimistic state after opening another profile', async t => {
+  const calls = [];
+  const scenario = {
+    toggleLike: id => new Promise(resolve => calls.push({ id, resolve })),
+  };
+  const tree = await renderProfile('public', 'none', undefined, scenario);
+  t.after(() => act(async () => tree.unmount()));
+  const card = () => tree.root.findByType('WorkoutCard').props;
+  await act(async () => { card().onToggleLike(); });
+  assert.equal(card().likeCount, 1);
+
+  const Screen = tree.root.type;
+  scenario.id = 'other';
+  await act(async () => tree.update(React.createElement(Screen)));
+  assert.equal(card().likeCount, 0);
+  assert.equal(card().isLikePending, false);
+
+  await act(async () => { card().onToggleLike(); });
+  assert.deepEqual(calls.map(call => call.id), ['session', 'session']);
+  await act(async () => calls[0].resolve({ liked: false }));
+  assert.equal(card().isLikePending, true);
+  assert.equal(card().likeCount, 1);
+  await act(async () => calls[1].resolve({ liked: true }));
+  assert.equal(card().hasLiked, true);
+  assert.equal(card().isLikePending, false);
 });

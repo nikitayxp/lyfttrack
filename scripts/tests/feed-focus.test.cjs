@@ -8,7 +8,10 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 async function mountFeed(t, {
   getFeedWorkouts = async () => [{ id: 'w1', user_id: 'owner', prCount: null }],
   getUserWorkoutRecordCounts = async () => new Map(),
+  toggleLike = async () => ({ liked: true }),
+  showAlert = () => {},
 } = {}) {
+  const authListeners = new Set();
   let focus;
   let mounts = 0;
   const translate = key => key;
@@ -20,14 +23,18 @@ async function mountFeed(t, {
       data.length === 0 ? ListEmptyComponent : data.map((item, index) => React.createElement(React.Fragment, { key: item.id }, renderItem({ item, index }))));
   }
   const load = createSourceLoader({
-    '@/services/authSessionStore': { subscribeAuthSession: () => () => {} },
+    '@/services/authSessionStore': { subscribeAuthSession(listener) {
+      authListeners.add(listener);
+      listener({ session: { user: { id: 'owner' } } });
+      return () => authListeners.delete(listener);
+    } },
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {} },
     'react-native': { ActivityIndicator: 'Spinner', FlatList: List, RefreshControl: 'Refresh', StyleSheet: { create: value => value }, Text: 'Text', TouchableOpacity: 'Button', View: 'View', DeviceEventEmitter: { addListener: () => ({ remove() {} }) } },
     'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeInDown: animation, FadeInUp: animation, LinearTransition: animation },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'expo-router': { router: {}, useFocusEffect: callback => { React.useEffect(() => { focus = callback; return callback(); }, [callback]); } },
     'react-i18next': { useTranslation: () => ({ t: translate }) },
-    '@/services/interactionService': {},
+    '@/services/interactionService': { toggleLike },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: 'owner' }) },
     '@/services/workoutService': {
       getFeedWorkoutPage: async (page, size) => {
@@ -42,7 +49,7 @@ async function mountFeed(t, {
     '@/components/feed/WorkoutFeedCard': { WorkoutFeedCard: Card },
     '@/context/ToastContext': { useAppToast: () => ({ showToast: toast }) },
     '@/hooks/useWorkoutDelete': { useWorkoutDelete: () => ({ confirmAndDelete: async () => false }), WORKOUT_DELETED_EVENT: 'delete' },
-    '@/utils/showAlert': {},
+    '@/utils/showAlert': { showAlert },
   });
   const Screen = load('app/app/(tabs)/index.tsx').default;
   let tree;
@@ -51,6 +58,10 @@ async function mountFeed(t, {
   return {
     get mounts() { return mounts; },
     cards() { return tree.root.findAllByType('WorkoutCard').map(card => card.props.workout); },
+    card(id) { return tree.root.findAllByType('WorkoutCard').find(node => node.props.workout.id === id).props; },
+    async changeAccount(id) {
+      await act(async () => authListeners.forEach(listener => listener({ session: { user: { id } } })));
+    },
     async focus() { await act(async () => { if (focus) focus(); }); },
     async refresh() { await act(async () => tree.root.findByType('Refresh').props.onRefresh()); },
     async nextPage() { await act(async () => tree.root.findByType('FeedList').props.onEndReached()); },
@@ -169,4 +180,86 @@ test('a failed first feed page waits for a requested retry before paginating', a
   await app.nextPage();
   assert.deepEqual(pages, [0, 0, 1]);
   assert.equal(app.cards().at(-1).id, 'second-page');
+});
+
+
+test('likes start immediately, deduplicate double taps and settle independently', async t => {
+  const calls = [];
+  const alerts = [];
+  const app = await mountFeed(t, {
+    getFeedWorkouts: async () => [
+      { id: 'w1', user_id: 'owner', has_liked: false, likes_count: 7 },
+      { id: 'w2', user_id: 'friend', has_liked: true, likes_count: 4 },
+    ],
+    toggleLike: id => new Promise((resolve, reject) => calls.push({ id, resolve, reject })),
+    showAlert: (_toast, title, detail) => alerts.push([title, detail]),
+  });
+
+  await act(async () => {
+    app.card('w1').onToggleLike();
+    app.card('w1').onToggleLike();
+    app.card('w2').onToggleLike();
+  });
+  assert.deepEqual(calls.map(call => call.id), ['w1', 'w2']);
+  assert.deepEqual([app.card('w1').likeCount, app.card('w2').likeCount], [8, 3]);
+  assert.equal(app.card('w1').isLikePending, true);
+  await act(async () => calls[1].reject(new Error('Write failed')));
+  assert.equal(app.card('w2').likeCount, 4);
+  assert.equal(app.card('w2').isLikePending, false);
+  assert.deepEqual(alerts, [['feed.likeUpdateError', 'Write failed']]);
+  await act(async () => calls[0].resolve({ liked: false }));
+  assert.equal(app.card('w1').likeCount, 7);
+  assert.equal(app.card('w1').hasLiked, false);
+  assert.equal(app.card('w1').isLikePending, false);
+});
+
+test('a late like result cannot change a different account or release its pending like', async t => {
+  const calls = [];
+  const alerts = [];
+  const app = await mountFeed(t, {
+    getFeedWorkouts: async () => [{ id: 'w1', user_id: 'owner', has_liked: false, likes_count: 2 }],
+    toggleLike: id => new Promise((resolve, reject) => calls.push({ id, resolve, reject })),
+    showAlert: (_toast, _title, detail) => alerts.push(detail),
+  });
+  await act(async () => { app.card('w1').onToggleLike(); });
+  assert.equal(calls.length, 1);
+  await app.changeAccount('other-account');
+  assert.equal(app.card('w1').likeCount, 2);
+  assert.equal(app.card('w1').isLikePending, false);
+  await act(async () => { app.card('w1').onToggleLike(); });
+  assert.equal(calls.length, 2);
+  await act(async () => calls[0].reject(new Error('Old write failed')));
+  assert.deepEqual(alerts, []);
+  assert.equal(app.card('w1').isLikePending, true);
+  await act(async () => { app.card('w1').onToggleLike(); });
+  assert.equal(calls.length, 2);
+  await act(async () => calls[1].resolve({ liked: true }));
+  assert.equal(app.card('w1').likeCount, 3);
+  assert.equal(app.card('w1').isLikePending, false);
+});
+
+test('refresh keeps an in-flight like when its workout disappears and returns', async t => {
+  let visible = true;
+  let finish;
+  let writes = 0;
+  const app = await mountFeed(t, {
+    getFeedWorkouts: async () => visible ? [{ id: 'w1', user_id: 'owner', has_liked: false, likes_count: 7 }] : [],
+    toggleLike: async () => {
+      writes += 1;
+      return new Promise(resolve => { finish = resolve; });
+    },
+  });
+  await act(async () => { app.card('w1').onToggleLike(); });
+  visible = false;
+  await app.refresh();
+  assert.equal(app.cards().length, 0);
+  visible = true;
+  await app.refresh();
+  assert.equal(app.card('w1').likeCount, 8);
+  assert.equal(app.card('w1').isLikePending, true);
+  await act(async () => { app.card('w1').onToggleLike(); });
+  assert.equal(writes, 1);
+  await act(async () => finish({ liked: true }));
+  assert.equal(app.card('w1').likeCount, 8);
+  assert.equal(app.card('w1').isLikePending, false);
 });

@@ -21,7 +21,7 @@ test('exercise creation validates required fields, locks duplicate taps and pres
     '@/services/exerciseCatalogService': {
       createExercise: input => new Promise((resolve, reject) => calls.push({ input, resolve, reject })),
     },
-    '@/services/workoutService': { getErrorMessage: error => error.message },
+    '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/utils/showAlert': { showAlert: (_toast, title, message) => alerts.push([title, message]) },
   });
   const { CustomExerciseSheet } = load('app/src/components/common/CustomExerciseSheet.tsx');

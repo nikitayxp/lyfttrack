@@ -18,9 +18,8 @@ function setup(error = null, switchAccount = false) {
     },
   };
   const dependencies = { '@/services/supabase': { supabase } };
-  const helpers = createSourceLoader(dependencies)('app/src/services/workoutService.ts');
   const types = createSourceLoader()('app/src/services/workoutSession.types.ts');
-  const { createWorkoutWithSets } = createSourceLoader({ ...dependencies, './workoutService': helpers, './workoutSession.types': types })('app/src/services/sessionRepository.ts');
+  const { createWorkoutWithSets } = createSourceLoader({ ...dependencies, './workoutSession.types': types })('app/src/services/sessionRepository.ts');
   return { calls, createWorkoutWithSets };
 }
 

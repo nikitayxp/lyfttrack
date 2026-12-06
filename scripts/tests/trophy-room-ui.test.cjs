@@ -36,7 +36,7 @@ async function setup(t, platform = 'web', available = true, deferredAvailability
     'react-native-view-shot': ViewShot,
     'react-i18next': { useTranslation: () => ({ t: i18n.t.bind(i18n) }) },
     '@/context/ToastContext': { useAppToast: () => ({ showToast: payload => state.toasts.push(payload) }) },
-    '@/services/workoutService': { getErrorMessage: error => error.message },
+    '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/constants/theme': plain('app/src/constants/Colors.ts'),
   };
   const load = createSourceLoader(replacements);

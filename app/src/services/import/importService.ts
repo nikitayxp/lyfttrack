@@ -1,17 +1,14 @@
+import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
+import { getExercisesCatalog } from '@/services/exerciseCatalogService';
+import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
 import { buildSetInsertRow } from '@/services/workoutSetPreparation';
 import { supabase } from '@/services/supabase';
-import {
-  getAuthenticatedUserOrThrow,
-  getExercisesCatalog,
-  normalizeWriteText,
-  type ExerciseCatalogItem,
-} from '@/services/workoutService';
 import type { WorkoutSetDraft } from '@/services/workoutSession.types';
 import type { Json } from '@/types/database';
 import { loadAllRows } from '@/services/queryPages';
 import { completePendingMutation, getPendingMutation } from '@/services/pendingMutationService';
 import { invalidateExerciseCatalogCache, invalidateWorkoutDataCache } from '@/services/dataCache';
-import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
+import { INPUT_LIMITS, normalizeWriteText, sanitizeText } from '@/utils/inputValidation';
 import {
   EXERCISE_EQUIPMENT_FILTER_KEYWORDS,
   resolveExerciseMuscleKey,

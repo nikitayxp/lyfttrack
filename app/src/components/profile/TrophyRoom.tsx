@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { type ComponentRef, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -10,7 +11,6 @@ import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/theme';
 import { EXERCISE_MUSCLE_LABELS, type ExerciseMuscleKey } from '@/constants/exerciseCatalog';
 import type { AllTimePR } from '@/services/statsService';
-import { getErrorMessage } from '@/services/workoutService';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 import { formatTrophyDate, selectTrophies, trophyShareText, type TrophySort } from '@/utils/trophyRoom';
 import { useAppToast } from '@/context/ToastContext';

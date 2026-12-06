@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useRef, useState } from 'react';
 import { ActivityIndicator, StyleSheet, Text, TextInput, TouchableOpacity, View } from 'react-native';
 import type { StyleProp, ViewStyle } from 'react-native';
@@ -15,7 +16,6 @@ import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { useAppToast } from '@/context/ToastContext';
 import { createExercise } from '@/services/exerciseCatalogService';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
-import { getErrorMessage } from '@/services/workoutService';
 import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import { showAlert } from '@/utils/showAlert';
 

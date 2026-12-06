@@ -98,3 +98,14 @@ export class WorkoutSaveValidationError extends Error {
     this.code = code;
   }
 }
+
+export function calculateDurationSeconds(startIso: string, endIso: string): number {
+  const startMs = new Date(startIso).getTime();
+  const endMs = new Date(endIso).getTime();
+
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
+    return 0;
+  }
+
+  return Math.max(0, Math.floor((endMs - startMs) / 1000));
+}

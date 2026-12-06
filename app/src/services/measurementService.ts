@@ -1,5 +1,5 @@
+import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 import { supabase } from '@/services/supabase';
-import { getAuthenticatedUserOrThrow } from '@/services/workoutService';
 import type { Tables, TablesInsert } from '@/types/database';
 import { BODY_WEIGHT_MAX_KG, BODY_WEIGHT_MIN_KG, toSafeNumber } from '@/utils/inputValidation';
 

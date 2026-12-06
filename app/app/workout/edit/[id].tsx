@@ -1,3 +1,5 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutSetType } from '@/services/workoutSession.types';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
@@ -16,12 +18,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Colors } from '@/constants/theme';
 import { ACTIVE_OPACITY, Radius, Spacing } from '@/constants/Styles';
 import { BackButton } from '@/components/common/BackButton';
-import {
-  getErrorMessage,
-  getWorkoutDetails,
-  type WorkoutDetails,
-  type WorkoutSetType,
-} from '@/services/workoutService';
+import { getWorkoutDetails, type WorkoutDetails } from '@/services/workoutService';
 import { updateWorkoutSets } from '@/services/sessionRepository';
 import {
   getEquipmentTranslationKey,

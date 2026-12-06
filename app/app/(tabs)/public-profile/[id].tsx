@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
 import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -37,7 +38,6 @@ import {
   sendFriendRequest,
   type UserRelation,
 } from '@/services/socialService';
-import { getErrorMessage } from '@/services/workoutService';
 import { useAppToast } from '@/context/ToastContext';
 import { confirmAction } from '@/utils/confirmAction';
 import { showAlert } from '@/utils/showAlert';

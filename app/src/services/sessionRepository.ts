@@ -1,24 +1,18 @@
+import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
+import { extractSupabaseErrorMeta } from '@/services/serviceErrors';
 import { buildSetInsertRow, calculateSetVolume, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
 import { getWorkoutRecordSummaries } from '@/services/workoutReadModels';
 import { invalidateWorkoutDataCache } from '@/services/dataCache';
 import { supabase } from '@/services/supabase';
 import type { Json } from '@/types/database';
-import { INPUT_LIMITS, sanitizeText, toSafeInteger, toSafeNumber } from '@/utils/inputValidation';
-import {
-  getAuthenticatedUserOrThrow,
-  extractSupabaseErrorMeta,
-  normalizeIsoTimestamp,
-  normalizeOptionalId,
-  normalizeExerciseIdList,
-  calculateDurationSeconds,
-  normalizeWriteText
-} from './workoutService';
+import { INPUT_LIMITS, normalizeExerciseIdList, normalizeIsoTimestamp, normalizeOptionalId, normalizeWriteText, sanitizeText, toSafeInteger, toSafeNumber } from '@/utils/inputValidation';
 import {
   type CreateWorkoutWithSetsInput,
   type CreateWorkoutWithSetsResult,
   type FinishWorkoutInput,
   type FinishWorkoutResult,
   type WorkoutSetDraft,
+  calculateDurationSeconds,
   WorkoutSaveValidationError,
 } from './workoutSession.types';
 import { findWorkoutRecordSets, type PersonalRecordSetSample } from '@/utils/personalRecords';

@@ -43,10 +43,11 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
     '@/services/profileService': { getProfile: async () => { profileCalls++; return resolveProfile(account); } },
     '@/services/measurementService': { getWeightHistory: async () => [] },
     '@/services/statsService': { getAllTimePRs: async () => [] },
+    '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/services/workoutService': {
       getUserWorkouts: async (id, page, limit, filter) => { histories.push({ ...filter }); return resolveHistory(filter, page, id); },
       getUserWorkoutRecordCounts: resolveRecords,
-      getUserWorkoutMonthBuckets: async () => [], getErrorMessage: e => e.message,
+      getUserWorkoutMonthBuckets: async () => [],
     },
     '@/services/interactionService': {
       getWorkoutComments: resolveComments,

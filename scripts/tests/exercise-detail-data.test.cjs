@@ -10,7 +10,7 @@ test('exercise detail shares its statistics load and pages only the visible hist
   let statsCalls = 0;
   const pages = [];
   let result;
-  const load = loadSource({ '@/services/workoutService': { getErrorMessage: e => e.message }, '@/services/statsService': {
+  const load = loadSource({ '@/services/serviceErrors': { getErrorMessage: e => e.message }, '@/services/statsService': {
     getExerciseStats: async () => { statsCalls++; return { progress: [{ date: '2026-10-01', value: 10 }], records: { heaviestWeight: 10 } }; },
     getExerciseWorkoutHistory: async (_id, options) => { pages.push(options); return Array.from({ length: options.offset ? 1 : 20 }, (_, i) => ({ workoutId: `w${(options.offset ?? 0) + i}` })); },
   } });
@@ -32,7 +32,7 @@ test('exercise detail shares its statistics load and pages only the visible hist
 test('the first render of an exercise reports loading until its statistics settle', async t => {
   let finish;
   const states = [];
-  const load = loadSource({ '@/services/workoutService': { getErrorMessage: e => e.message }, '@/services/statsService': {
+  const load = loadSource({ '@/services/serviceErrors': { getErrorMessage: e => e.message }, '@/services/statsService': {
     getExerciseStats: () => new Promise(resolve => { finish = resolve; }),
     getExerciseWorkoutHistory: async () => [],
   } });
@@ -52,7 +52,7 @@ test('the first render of an exercise reports loading until its statistics settl
 test('late exercise results cannot replace a newer exercise or turn an error into empty success', async t => {
   let finish;
   let result;
-  const load = loadSource({ '@/services/workoutService': { getErrorMessage: e => e.message }, '@/services/statsService': {
+  const load = loadSource({ '@/services/serviceErrors': { getErrorMessage: e => e.message }, '@/services/statsService': {
     getExerciseStats: id => id === 'old' ? new Promise(resolve => { finish = resolve; }) : Promise.reject(new Error('Offline')),
     getExerciseWorkoutHistory: async () => [],
   } });

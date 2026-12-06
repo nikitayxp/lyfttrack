@@ -33,7 +33,7 @@ test('the workout catalogue leaves exercise rows to the virtualized viewport', a
     '@/components/ui/Chip': { Chip: () => null },
     '@/components/common/EmptyState': { EmptyState: () => null },
     '@/services/exerciseCatalogService': { getExercisesCatalog: async () => catalog, getRecentExerciseIds: async () => [], orderExercisesByIds: x => x },
-    '@/services/workoutService': { getErrorMessage: e => e.message },
+    '@/services/serviceErrors': { getErrorMessage: e => e.message },
     '@/services/templateService': { getTemplates: async () => [] },
     '@/utils/confirmAction': {},
     '@/utils/showAlert': {},

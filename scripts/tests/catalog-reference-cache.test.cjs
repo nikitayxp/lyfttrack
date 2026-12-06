@@ -60,21 +60,23 @@ function setup(pageLimit = 137, builtInCount = 1201) {
   };
 
   const getUser = async () => ({ id: account });
-  const service = loadSource({
+  const load = loadSource({
     '@/services/supabase': { supabase },
     '@/services/authUserService': {
       getSessionUserOrThrow: getUser,
       getAuthenticatedUserOrThrow: getUser,
     },
-  })('app/src/services/workoutService.ts');
-  return { service, calls, switchAccount(id) { account = id; } };
+  });
+  const catalog = load('app/src/services/exerciseCatalogService.ts');
+  const references = load('app/src/services/workoutService.ts');
+  return { catalog, references, calls, switchAccount(id) { account = id; } };
 }
 
 test('visible catalog omits hidden built-ins on the wire, preserves owned custom rows and paginates', async () => {
-  const { service, calls } = setup();
+  const { catalog, calls } = setup();
   const [all, filtered] = await Promise.all([
-    service.getExercisesCatalog(),
-    service.getExercisesCatalog({ muscle: 'all' }),
+    catalog.getExercisesCatalog(),
+    catalog.getExercisesCatalog({ muscle: 'all' }),
   ]);
   assert.equal(all.length, 1202);
   assert.deepEqual(all, filtered);
@@ -89,31 +91,31 @@ test('visible catalog omits hidden built-ins on the wire, preserves owned custom
 });
 
 test('visible catalog skips the empty request when the first page reports every row', async () => {
-  const { service, calls } = setup(137, 50);
-  assert.equal((await service.getExercisesCatalog()).length, 51);
+  const { catalog, calls } = setup(137, 50);
+  assert.equal((await catalog.getExercisesCatalog()).length, 51);
   assert.deepEqual(calls.map(call => call.wantsCount), [true]);
   calls.length = 0;
-  assert.equal((await service.getExercisesCatalog({ includeUnlisted: true })).length, 52);
+  assert.equal((await catalog.getExercisesCatalog({ includeUnlisted: true })).length, 52);
   assert.deepEqual(calls.map(call => call.wantsCount), [false, false]);
 });
 
 test('full and visible catalogs have separate caches scoped to the account', async () => {
-  const { service, calls, switchAccount } = setup();
-  const full = await service.getExercisesCatalog({ includeUnlisted: true });
+  const { catalog, calls, switchAccount } = setup();
+  const full = await catalog.getExercisesCatalog({ includeUnlisted: true });
   assert.equal(full.some(row => row.id === 'unlisted'), true);
   assert.equal(full.some(row => row.id === 'custom-b'), false);
   const fullRequests = calls.length;
-  const visible = await service.getExercisesCatalog();
+  const visible = await catalog.getExercisesCatalog();
   assert.equal(visible.some(row => row.id === 'unlisted'), false);
   assert.equal(calls.length, fullRequests * 2);
-  await service.getExercisesCatalog({ includeUnlisted: true });
-  await service.getExercisesCatalog();
+  await catalog.getExercisesCatalog({ includeUnlisted: true });
+  await catalog.getExercisesCatalog();
   assert.equal(calls.length, fullRequests * 2);
   switchAccount('b');
-  const other = await service.getExercisesCatalog();
+  const other = await catalog.getExercisesCatalog();
   assert.equal(other.some(row => row.id === 'custom-a'), false);
   assert.equal(other.some(row => row.id === 'custom-b'), true);
 });
 test('active exercise references batch all requested ids and dedupe pending requests',async()=>{
- const {service,calls}=setup();const [a,b]=await Promise.all([service.getExerciseReferenceData(['e2','e1'],'draft'),service.getExerciseReferenceData(['e1','e2'],'draft')]);assert.equal(calls.length,1);assert.equal(a.bests.e1.bestWeight,100);assert.equal(b.previousByExerciseId.e2[0].weight,100);assert.deepEqual(Array.from(calls[0].args.p_exercise_ids),['e1','e2']);
+ const {references,calls}=setup();const [a,b]=await Promise.all([references.getExerciseReferenceData(['e2','e1'],'draft'),references.getExerciseReferenceData(['e1','e2'],'draft')]);assert.equal(calls.length,1);assert.equal(a.bests.e1.bestWeight,100);assert.equal(b.previousByExerciseId.e2[0].weight,100);assert.deepEqual(Array.from(calls[0].args.p_exercise_ids),['e1','e2']);
 });

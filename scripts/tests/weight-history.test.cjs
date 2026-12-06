@@ -52,7 +52,7 @@ function setup(count, options = {}) {
   };
   const load = createSourceLoader({
     '@/services/supabase': { supabase },
-    '@/services/workoutService': { getAuthenticatedUserOrThrow: async () => ({ id: 'owner' }) },
+    '@/services/authUserService': { getAuthenticatedUserOrThrow: async () => ({ id: 'owner' }) },
   });
   return { calls, getWeightHistory: load('app/src/services/measurementService.ts').getWeightHistory };
 }
@@ -161,7 +161,7 @@ test('legacy insert recovery updates only the latest owned measurement',async()=
      return Promise.resolve({error:null,data:data[0]??null}).then(resolve,reject);
    }};return q;
  }};
- const service=createSourceLoader({'@/services/supabase':{supabase},'@/services/workoutService':{getAuthenticatedUserOrThrow:async()=>({id:'owner'})}})('app/src/services/measurementService.ts');
+ const service=createSourceLoader({'@/services/supabase':{supabase},'@/services/authUserService': { getAuthenticatedUserOrThrow:async()=>({id:'owner'})}})('app/src/services/measurementService.ts');
  await service.addWeight(80);
  assert.equal(rows[0].weight,70);assert.equal(rows[1].weight,80);assert.equal(rows[2].weight,90);
  assert.equal(updates[0].id,'latest');assert.equal(updates[0].user_id,'owner');

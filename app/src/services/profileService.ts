@@ -6,7 +6,7 @@ import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/a
 import { onAuthAccountChange } from '@/services/authSessionStore';
 import type { Tables, TablesInsert, TablesUpdate } from '@/types/database';
 import { resolveAuthAvatarUrl } from '@/utils/authAvatarUrl';
-import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
+import { normalizeOptionalId, INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import { USERNAME_MAX_LENGTH, isValidUsername, normalizeUsername, sanitizeUsernameInput } from '@/utils/username';
 
 export type ProfileRow = Tables<'profiles'>;
@@ -91,15 +91,6 @@ function normalizeOptionalText(
     allowEmpty: true,
     stripTags,
   });
-}
-
-function normalizeOptionalId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
 }
 
 function buildBaseUsername(user: User): string {

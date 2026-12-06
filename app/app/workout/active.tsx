@@ -1,3 +1,6 @@
+import type { ExerciseCatalogFilters, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
+import { getErrorMessage } from '@/services/serviceErrors';
+import { getExercisesByIds, getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -24,19 +27,7 @@ import {
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
-import {
-  type ExerciseCatalogFilters,
-  type ExerciseLibraryEquipmentFilter,
-  type ExerciseLibraryMuscleFilter,
-  getErrorMessage,
-  getExercisesByIds,
-  getExercisesCatalog,
-  getRecentExerciseIds,
-  getExerciseReferenceData,
-  getWorkoutDetails,
-  orderExercisesByIds,
-  type PreviousExercisePerformanceSet,
-} from '@/services/workoutService';
+import { getExerciseReferenceData, getWorkoutDetails, type PreviousExercisePerformanceSet } from '@/services/workoutService';
 import { adoptForeignCustomExercises, getCopiedExerciseNotes } from '@/services/exerciseAdoptionService';
 import { completeWorkout } from '@/services/workoutCompletion';
 import { getTemplateById } from '@/services/templateService';

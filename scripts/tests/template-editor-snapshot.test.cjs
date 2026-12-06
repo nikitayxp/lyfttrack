@@ -38,7 +38,7 @@ test('saving the template editor passes the snapshot captured when editing began
     '@/components/ui/Chip': { Chip: () => null },
     '@/components/common/EmptyState': { EmptyState: () => null },
     '@/services/exerciseCatalogService': { getExercisesCatalog: async () => [exercise], getRecentExerciseIds: async () => [], orderExercisesByIds: x => x },
-    '@/services/workoutService': { getErrorMessage: e => e.message },
+    '@/services/serviceErrors': { getErrorMessage: e => e.message },
     '@/services/templateService': { getTemplates: async () => [{ ...original, exerciseCount: 1, exerciseNames: [exercise] }],
       getTemplateById: async () => original, updateTemplate: async (...args) => { saves.push(args); return original; } },
     '@/utils/confirmAction': {},

@@ -1,6 +1,6 @@
-import { getSessionUserOrThrow } from '@/services/authUserService';
+import { normalizeOptionalId } from '@/utils/inputValidation';
+import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
 import { supabase } from '@/services/supabase';
-import { getAuthenticatedUserOrThrow } from '@/services/workoutService';
 import type { Tables, TablesInsert } from '@/types/database';
 
 export type ProfileRow = Tables<'profiles'>;
@@ -33,15 +33,6 @@ export type FriendListItem = {
   createdAt: string;
   profile: SocialProfile;
 };
-
-function normalizeOptionalId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
 
 function normalizeSearchTerm(value: string): string {
   if (value.includes('*')) {

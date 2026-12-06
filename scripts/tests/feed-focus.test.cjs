@@ -36,12 +36,12 @@ async function mountFeed(t, {
     'react-i18next': { useTranslation: () => ({ t: translate }) },
     '@/services/interactionService': { toggleLike },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: 'owner' }) },
+    '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/services/workoutService': {
       getFeedWorkoutPage: async (page, size) => {
         const workouts = await getFeedWorkouts(page, size);
         return { workouts, recordCounts: getUserWorkoutRecordCounts(workouts) };
       },
-      getErrorMessage: error => error.message,
     },
     '@/services/import/importEvents': { WORKOUTS_IMPORTED_EVENT: 'import' },
     '@/components/common/EmptyState': { EmptyState: props => React.createElement('EmptyState', props) },

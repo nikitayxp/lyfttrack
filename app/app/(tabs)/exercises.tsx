@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, useTransition } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -23,7 +24,6 @@ import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import type { Tables } from '@/types/database';
 import { getExercisesCatalog, getRecentExerciseIds } from '@/services/exerciseCatalogService';
-import { getErrorMessage } from '@/services/workoutService';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 import { getCatalogMuscleLabel, projectExerciseCatalog } from '@/utils/exerciseSearch';
 import { CustomExerciseSheet } from '@/components/common/CustomExerciseSheet';

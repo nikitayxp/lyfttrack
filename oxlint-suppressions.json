@@ -224,9 +224,6 @@
     "curly": {
       "count": 3
     },
-    "import/consistent-type-specifier-style": {
-      "count": 1
-    },
     "no-console": {
       "count": 1
     },
@@ -251,7 +248,7 @@
       "count": 6
     },
     "import/consistent-type-specifier-style": {
-      "count": 5
+      "count": 4
     },
     "no-console": {
       "count": 11
@@ -524,7 +521,7 @@
       "count": 3
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "no-unused-vars": {
       "count": 1
@@ -556,7 +553,7 @@
       "count": 9
     },
     "import/consistent-type-specifier-style": {
-      "count": 10
+      "count": 7
     },
     "no-console": {
       "count": 2
@@ -597,7 +594,7 @@
       "count": 3
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "no-unused-vars": {
       "count": 1
@@ -918,7 +915,7 @@
       "count": 10
     },
     "import/consistent-type-specifier-style": {
-      "count": 4
+      "count": 3
     },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 2
@@ -1072,7 +1069,7 @@
       "count": 18
     },
     "import/consistent-type-specifier-style": {
-      "count": 4
+      "count": 3
     },
     "no-console": {
       "count": 7
@@ -1248,7 +1245,7 @@
       "count": 13
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "quality/no-chained-type-assertions": {
       "count": 1

@@ -1,13 +1,8 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getPublicProfileById, type PublicProfileView } from '@/services/profileService';
-import {
-  getErrorMessage,
-  getUserWorkoutMonthBuckets,
-  getUserWorkouts,
-  type WorkoutFeedItem,
-  type WorkoutListFilter,
-  type WorkoutMonthBucket,
-} from '@/services/workoutService';
+import { getUserWorkoutMonthBuckets, getUserWorkouts, type WorkoutListFilter, type WorkoutMonthBucket } from '@/services/workoutService';
 
 const PAGE_SIZE = 20;
 type HistoryPage = {

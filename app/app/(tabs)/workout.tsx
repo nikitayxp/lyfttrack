@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, useTransition } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -53,7 +54,6 @@ import {
   type ExerciseLibraryEquipmentFilter,
   type ExerciseLibraryMuscleFilter,
 } from '@/services/exerciseCatalogService';
-import { getErrorMessage } from '@/services/workoutService';
 import type { Tables } from '@/types/database';
 import { confirmAction } from '@/utils/confirmAction';
 import { showAlert } from '@/utils/showAlert';

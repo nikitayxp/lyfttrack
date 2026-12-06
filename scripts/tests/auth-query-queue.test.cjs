@@ -13,7 +13,7 @@ function deferred() {
   return { promise, resolve };
 }
 function loadAuth(client) {
-  return loadSource({ '@/services/supabase': { supabase: client }, '@/utils/uuid': { generateId: () => 'unused' } })('app/src/services/workoutService.ts').getAuthenticatedUserOrThrow;
+  return loadSource({ '@/services/supabase': { supabase: client }, '@/utils/uuid': { generateId: () => 'unused' } })('app/src/services/authUserService.ts').getAuthenticatedUserOrThrow;
 }
 async function setup(t) {
   const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');

@@ -142,6 +142,38 @@ test('profile reads coalesce by account and never wait for metadata writes', asy
   await service.getProfile(); assert.equal(reads, 4);
 });
 
+test('profile expiry and invalidation start fresh reads without letting an old response refill the cache', async () => {
+  const delayed = gate();
+  let time = 0;
+  let reads = 0;
+  const clock = class extends Date { static now() { return time; } };
+  const load = loadSource({
+    'expo-image-picker': {},
+    '@/services/authSessionStore': { onAuthAccountChange() {} },
+    '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: 'a' }) },
+    '@/services/supabase': { supabase: { from: table => ({ select() { return this; }, eq() { return this; }, async maybeSingle() {
+      if (table !== 'profiles') return { data: null, error: null };
+      const version = ++reads;
+      if (version === 2) await delayed.promise;
+      return { data: { id: 'a', username: 'name-' + version }, error: null };
+    } }) } },
+  }, { Date: clock });
+  const service = load('app/src/services/profileService.ts');
+  assert.equal((await service.getProfile()).username, 'name-1');
+  time += 29_999;
+  assert.equal((await service.getProfile()).username, 'name-1');
+  time += 1;
+  const old = service.getProfile();
+  await setImmediate();
+  assert.equal(reads, 2);
+  service.invalidateProfileCache();
+  assert.equal((await service.getProfile()).username, 'name-3');
+  delayed.resolve();
+  assert.equal((await old).username, 'name-2');
+  assert.equal((await service.getProfile()).username, 'name-3');
+  assert.equal(reads, 3);
+});
+
 test('a profile response for the previous account is rejected and cannot poison the new cache', async () => {
   const pending = gate();
   let accountId = 'a';

@@ -1125,7 +1125,7 @@
   },
   "app/src/services/profileService.ts": {
     "curly": {
-      "count": 14
+      "count": 9
     },
     "eqeqeq": {
       "count": 1

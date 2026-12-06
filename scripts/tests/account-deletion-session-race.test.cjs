@@ -49,7 +49,6 @@ async function setup(t,{rpcGate,rpcStatus=204,refreshGate,lateLoginGate}={}){
   'react-native':{Platform:{OS:'web'}},'expo-linking':{createURL:route=>'lyfttrack://'+route},
   '@react-native-async-storage/async-storage':{},'@/utils/authCrypto':{},
   '@/services/supabaseReadFetch':{createSupabaseReadFetch:()=>fetch},
-  '@/services/dataCache':{invalidateExerciseCatalogCache(){},invalidateWorkoutDataCache(){}},
   'expo-image-picker':{},
  },{window:{localStorage:{getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value),removeItem:key=>values.delete(key)}},process:{env:{EXPO_PUBLIC_SUPABASE_URL:`https://${project}.fixture.test`,EXPO_PUBLIC_SUPABASE_ANON_KEY:'synthetic-anon'}}});
  const authService=load('app/src/services/supabase.ts');

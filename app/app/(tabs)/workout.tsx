@@ -1,5 +1,5 @@
 import { getErrorMessage } from '@/services/serviceErrors';
-import { useCallback, useEffect, useMemo, useState, useDeferredValue, useTransition } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useDeferredValue, useTransition } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
 import {
@@ -83,6 +83,9 @@ type ExerciseRow = Tables<'exercises'>;
 
 type WorkoutMode = 'start' | 'templates' | 'exercises';
 
+type TemplateDraft = { name: string; exerciseIds: string[]; original: TemplateDetail | null };
+const EMPTY_TEMPLATE_EXERCISES: string[] = [];
+
 function summarizeExercises(
   exerciseNames: ExerciseNameSource[],
   emptyLabel: string,
@@ -111,14 +114,14 @@ export default function WorkoutScreen() {
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [startingTemplateId, setStartingTemplateId] = useState<string | null>(null);
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
-  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
-  const [editingTemplateOriginal, setEditingTemplateOriginal] = useState<TemplateDetail | null>(null);
-  const [restSecondsByExerciseId, setRestSecondsByExerciseId] = useState<Record<string, number>>({});
-
-  const [isCreateTemplateModalVisible, setIsCreateTemplateModalVisible] = useState(false);
+  const [templateDraft, setTemplateDraft] = useState<TemplateDraft | null>(null);
   const [isSavingTemplate, setIsSavingTemplate] = useState(false);
-  const [templateNameInput, setTemplateNameInput] = useState('');
-  const [selectedTemplateExercises, setSelectedTemplateExercises] = useState<string[]>([]);
+  const isTemplateEditorOpen = templateDraft !== null;
+  const editorRequest = useRef(0);
+  const savingTemplate = useRef(false);
+  const editingTemplateId = templateDraft?.original?.id;
+  const templateNameInput = templateDraft?.name ?? '';
+  const selectedTemplateExercises = templateDraft?.exerciseIds ?? EMPTY_TEMPLATE_EXERCISES;
 
   const [catalogExercises, setCatalogExercises] = useState<ExerciseRow[]>([]);
   const [isLoadingCatalog, setIsLoadingCatalog] = useState(false);
@@ -141,6 +144,10 @@ export default function WorkoutScreen() {
       setAnimationEpoch((currentValue) => currentValue + 1);
     }, [])
   );
+
+  useEffect(() => () => {
+    editorRequest.current += 1;
+  }, []);
 
   const selectionOrder = useMemo(() => {
     return new Map(selectedTemplateExercises.map((exerciseId, index) => [exerciseId, index + 1]));
@@ -176,10 +183,10 @@ export default function WorkoutScreen() {
   const shouldLoadCatalog = useMemo(() => {
     return (
       activeMode === 'exercises' ||
-      isCreateTemplateModalVisible ||
+      isTemplateEditorOpen ||
       isCreateExerciseModalVisible
     );
-  }, [activeMode, isCreateExerciseModalVisible, isCreateTemplateModalVisible]);
+  }, [activeMode, isCreateExerciseModalVisible, isTemplateEditorOpen]);
 
   const loadTemplates = useCallback(async () => {
     setIsLoadingTemplates(true);
@@ -280,117 +287,87 @@ export default function WorkoutScreen() {
     }
   }
 
-  const openCreateTemplateFlow = useCallback(() => {
-    setActiveMode('templates');
-    setTemplateNameInput('');
-    setSelectedTemplateExercises([]);
-    setEditingTemplateId(null);
-    setEditingTemplateOriginal(null);
-    setRestSecondsByExerciseId({});
+  const showTemplateDraft = useCallback((draft: TemplateDraft | null) => {
+    editorRequest.current += 1;
+    setTemplateDraft(draft);
     setExerciseQuery('');
     setSelectedMuscleFilter('all');
     setSelectedEquipmentFilter('all');
-    setIsCreateTemplateModalVisible(true);
   }, []);
 
+  const openCreateTemplateFlow = useCallback(() => {
+    setActiveMode('templates');
+    showTemplateDraft({ name: '', exerciseIds: [], original: null });
+  }, [showTemplateDraft]);
+
+  const closeTemplateEditor = useCallback(() => showTemplateDraft(null), [showTemplateDraft]);
+
   function toggleExerciseSelection(exerciseId: string) {
-    setSelectedTemplateExercises((currentValue) => {
-      if (currentValue.includes(exerciseId)) {
-        return currentValue.filter((id) => id !== exerciseId);
+    setTemplateDraft(draft => {
+      if (!draft) {
+        return draft;
       }
-
-      return [...currentValue, exerciseId];
+      const exerciseIds = draft.exerciseIds.includes(exerciseId)
+        ? draft.exerciseIds.filter(id => id !== exerciseId)
+        : [...draft.exerciseIds, exerciseId];
+      return { ...draft, exerciseIds };
     });
-  }
-
-  function resetTemplateForm() {
-    setTemplateNameInput('');
-    setSelectedTemplateExercises([]);
-    setEditingTemplateId(null);
-    setEditingTemplateOriginal(null);
-    setRestSecondsByExerciseId({});
-    setExerciseQuery('');
-    setSelectedMuscleFilter('all');
-    setSelectedEquipmentFilter('all');
   }
 
   async function handleSaveTemplate() {
-    const normalizedName = sanitizeText(templateNameInput, {
-      maxLength: INPUT_LIMITS.nameMax,
-      allowEmpty: false,
-    });
-
+    if (!templateDraft || savingTemplate.current) {
+      return;
+    }
+    const { name, exerciseIds, original } = templateDraft;
+    const normalizedName = sanitizeText(name, { maxLength: INPUT_LIMITS.nameMax, allowEmpty: false });
     if (!normalizedName) {
       showAlert(showToast, t('validation.title'), t('validation.templateNameRequired'), 'error');
       return;
     }
-
-    if (selectedTemplateExercises.length === 0) {
+    if (exerciseIds.length === 0) {
       showAlert(showToast, t('validation.title'), t('validation.templateExerciseRequired'), 'error');
       return;
     }
 
+    const request = editorRequest.current;
+    savingTemplate.current = true;
     setIsSavingTemplate(true);
-
     try {
-      if (editingTemplateId) {
-        if (!editingTemplateOriginal) {
-          throw new Error('Original template snapshot is required. Reopen the template before saving.');
-        }
-        await updateTemplate(
-          editingTemplateId,
-          normalizedName,
-          selectedTemplateExercises.map((exerciseId) => ({
-            exerciseId,
-            restSeconds: restSecondsByExerciseId[exerciseId],
-          })),
-          editingTemplateOriginal
-        );
+      if (original) {
+        const originalRest = new Map(original.exercises.map(entry => [entry.exercise.id, entry.rest_seconds]));
+        const exercises = exerciseIds.map(exerciseId => ({ exerciseId, restSeconds: originalRest.get(exerciseId) }));
+        await updateTemplate(original.id, normalizedName, exercises, original);
         showAlert(showToast, t('workout.editTemplateSuccess'));
       } else {
-        await saveTemplate(normalizedName, selectedTemplateExercises);
+        await saveTemplate(normalizedName, exerciseIds);
         showAlert(showToast, t('workout.templateSavedTitle'), t('workout.templateSavedDescription'));
       }
-
-      setIsCreateTemplateModalVisible(false);
-      resetTemplateForm();
+      if (request === editorRequest.current) {
+        closeTemplateEditor();
+      }
       await loadTemplates();
     } catch (error) {
-      showAlert(
-        showToast,
-        editingTemplateId ? t('workout.unableToUpdateTemplate') : t('workout.unableToCreateTemplate'),
-        getErrorMessage(error),
-        'error'
-      );
+      showAlert(showToast, original ? t('workout.unableToUpdateTemplate') : t('workout.unableToCreateTemplate'), getErrorMessage(error), 'error');
     } finally {
+      savingTemplate.current = false;
       setIsSavingTemplate(false);
     }
   }
 
   async function handleEditTemplate(templateId: string) {
-    if (deletingTemplateId || startingTemplateId || isSavingTemplate) {
+    if (deletingTemplateId || startingTemplateId || savingTemplate.current) {
       return;
     }
-
+    const request = ++editorRequest.current;
     try {
-      const detail = await getTemplateById(templateId);
-      const restById: Record<string, number> = {};
-      const exerciseIds = detail.exercises.map((entry) => {
-        restById[entry.exercise.id] = entry.rest_seconds;
-        return entry.exercise.id;
-      });
-
-      setEditingTemplateId(detail.id);
-      setEditingTemplateOriginal(detail);
-      setTemplateNameInput(detail.name);
-      setSelectedTemplateExercises(exerciseIds);
-      setRestSecondsByExerciseId(restById);
-      setExerciseQuery('');
-      setSelectedMuscleFilter('all');
-      setSelectedEquipmentFilter('all');
-      setIsCreateTemplateModalVisible(true);
+      const original = await getTemplateById(templateId);
+      if (request === editorRequest.current) {
+        showTemplateDraft({ name: original.name, exerciseIds: original.exercises.map(row => row.exercise.id), original });
+      }
     } catch (error) {
-      showAlert(showToast, t('workout.unableToLoadTemplate'), getErrorMessage(error), 'error');
+      if (request === editorRequest.current) {
+        showAlert(showToast, t('workout.unableToLoadTemplate'), getErrorMessage(error), 'error');
+      }
     }
   }
 
@@ -609,10 +586,7 @@ export default function WorkoutScreen() {
             <TouchableOpacity
               style={styles.createTemplateButton}
               activeOpacity={ACTIVE_OPACITY}
-              onPress={() => {
-                resetTemplateForm();
-                setIsCreateTemplateModalVisible(true);
-              }}
+              onPress={openCreateTemplateFlow}
               accessibilityRole="button"
               accessibilityLabel={t('workout.createTemplate')}
             >
@@ -816,11 +790,8 @@ export default function WorkoutScreen() {
         }}
       />
       <DismissibleBottomSheet
-        visible={isCreateTemplateModalVisible}
-        onClose={() => {
-          setIsCreateTemplateModalVisible(false);
-          resetTemplateForm();
-        }}
+        visible={isTemplateEditorOpen}
+        onClose={closeTemplateEditor}
         scrollable
         sheetStyle={styles.templatePickerSheet}
       >
@@ -832,7 +803,7 @@ export default function WorkoutScreen() {
             <TextInput
               accessibilityLabel={t('accessibility.templateName', { defaultValue: 'Template name' })}
               value={templateNameInput}
-              onChangeText={(value) => setTemplateNameInput(value.substring(0, INPUT_LIMITS.nameMax))}
+              onChangeText={value => setTemplateDraft(draft => draft && { ...draft, name: value.substring(0, INPUT_LIMITS.nameMax) })}
               style={styles.modalInput}
               placeholder={t('workout.templateName')}
               placeholderTextColor={palette.textMuted}
@@ -951,10 +922,7 @@ export default function WorkoutScreen() {
             <View style={styles.modalButtonRow}>
               <TouchableOpacity
                 style={styles.modalCancelButton}
-                onPress={() => {
-                  setIsCreateTemplateModalVisible(false);
-                  resetTemplateForm();
-                }}
+                onPress={closeTemplateEditor}
                 activeOpacity={ACTIVE_OPACITY}
                 accessibilityRole="button"
                 accessibilityLabel={t('common.cancel')}

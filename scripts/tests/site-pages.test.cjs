@@ -1,45 +1,13 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
-const vm = require('node:vm');
 const { test } = require('node:test');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const ts = require('typescript');
+const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
 function loadSite(environment = {}, replacements = {}) {
-  const cache = new Map();
-  function load(file) {
-    file = path.resolve(file);
-    if (cache.has(file)) return cache.get(file).exports;
-    const sourceModule = { exports: {} };
-    cache.set(file, sourceModule);
-    const source = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: {
-      module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
-      target: ts.ScriptTarget.ES2022,
-    } }).outputText;
-    vm.runInNewContext(source, {
-      ...environment, URL, URLSearchParams, console,
-      exports: sourceModule.exports, module: sourceModule,
-      require: name => {
-        if (Object.hasOwn(replacements, name)) return replacements[name];
-        if (name === 'next/link') return { __esModule: true, default: 'a' };
-        if (name.startsWith('@/')) {
-          const base = path.join('site/src', name.slice(2));
-          return load(fs.existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
-        }
-        if (name.startsWith('.')) {
-          const base = path.join(path.dirname(file), name);
-          return load(fs.existsSync(`${base}.ts`) ? `${base}.ts` : `${base}.tsx`);
-        }
-        return require(name);
-      },
-    });
-    return sourceModule.exports;
-  }
-  return load;
+  return createSourceLoader({ 'next/link': { __esModule: true, default: 'a' }, ...replacements }, environment, 'site');
 }
 
 test('blog resolves promised route parameters and preserves the requested language', async () => {

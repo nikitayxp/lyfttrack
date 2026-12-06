@@ -3,12 +3,15 @@ const path = require('node:path');
 const vm = require('node:vm');
 const ts = require('typescript');
 
-module.exports = function createSourceLoader(replacements = {}, globals = {}) {
+module.exports = function createSourceLoader(replacements = {}, globals = {}, workspace = 'app') {
   const cache = new Map();
   const root = path.resolve(__dirname, '../..');
+  const aliasRoot = path.join(root, workspace, 'src');
 
   function load(file) {
-    const absolutePath = path.resolve(root, file);
+    const requested = path.resolve(root, file);
+    const absolutePath = ['', '.ts', '.tsx'].map(extension => requested + extension)
+      .find(candidate => fs.statSync(candidate, { throwIfNoEntry: false })?.isFile()) ?? requested;
     if (cache.has(absolutePath)) return cache.get(absolutePath).exports;
     const source = fs.readFileSync(absolutePath, 'utf8');
     const compiled = ts.transpileModule(source, {
@@ -25,11 +28,10 @@ module.exports = function createSourceLoader(replacements = {}, globals = {}) {
     function sourceRequire(name) {
       if (Object.hasOwn(replacements, name)) return replacements[name];
       if (name.startsWith('@/')) {
-        const base = `app/src/${name.slice(2)}`;
-        return load(fs.existsSync(path.resolve(root, `${base}.ts`)) ? `${base}.ts` : `${base}.tsx`);
+        return load(path.join(aliasRoot, name.slice(2)));
       }
       if (name.startsWith('.')) {
-        return load(path.relative(root, path.resolve(path.dirname(absolutePath), name)));
+        return load(path.resolve(path.dirname(absolutePath), name));
       }
       return require(name);
     }

@@ -1,10 +1,8 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { test } = require('node:test');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const ts = require('typescript');
+const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -24,24 +22,10 @@ async function setup(t, stored, blocked = false) {
     '@/components/home/features-section': { FeaturesSection: () => null },
     '@/components/ui/cookie-consent-banner': { CookiePreferencesLink: () => null },
   };
-  const hookModule = { exports: {} };
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync('site/src/lib/use-site-language.ts', 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, {
-    window, document: { documentElement: {} }, require, exports: hookModule.exports, module: hookModule,
-  });
-  replacements['@/lib/use-site-language'] = hookModule.exports;
-  const source = fs.readFileSync('site/src/components/home/landing-shell.tsx', 'utf8');
-  const compiled = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
-  } }).outputText;
-  const sourceModule = { exports: {} };
-  vm.runInNewContext(compiled, {
-    window,
-    require: name => replacements[name] ?? require(name),
-    exports: sourceModule.exports,
-    module: sourceModule,
-  });
+  const load = createSourceLoader(replacements, { window, document: { documentElement: {} } }, 'site');
+  const { LandingShell } = load('site/src/components/home/landing-shell.tsx');
   let tree;
-  await act(async () => { tree = create(React.createElement(sourceModule.exports.LandingShell)); });
+  await act(async () => { tree = create(React.createElement(LandingShell)); });
   t.after(async () => { await act(async () => tree.unmount()); });
   return { tree, values };
 }

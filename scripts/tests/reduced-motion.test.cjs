@@ -1,11 +1,9 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { test } = require('node:test');
 const React = require('react');
 const { renderToString } = require('react-dom/server');
 const { create, act } = require('react-test-renderer');
-const ts = require('typescript');
+const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -17,17 +15,10 @@ test('motion preference uses a stable server snapshot and follows live changes',
     addEventListener: (_, listener) => listeners.add(listener),
     removeEventListener: (_, listener) => listeners.delete(listener),
   };
-  const source = fs.readFileSync('site/src/lib/use-reduced-motion.ts', 'utf8');
-  const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
-  const sourceModule = { exports: {} };
-  vm.runInNewContext(compiled, {
-    require,
-    exports: sourceModule.exports,
-    module: sourceModule,
-    window: { matchMedia: () => media },
-  });
+  const load = createSourceLoader({}, { window: { matchMedia: () => media } }, 'site');
+  const { useReducedMotion } = load('site/src/lib/use-reduced-motion.ts');
   function Consumer() {
-    const reduced = sourceModule.exports.useReducedMotion();
+    const reduced = useReducedMotion();
     return React.createElement('p', null, String(reduced));
   }
   assert.equal(renderToString(React.createElement(Consumer)), '<p>false</p>');

@@ -5,10 +5,11 @@ const { create, act } = require('react-test-renderer');
 const loadSource = require('./load-source.cjs');
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-for (const screen of ['sign-in', 'sign-up']) {
-  test(`${screen} gives feedback and prevents concurrent Google presses`, async t => {
-    let finish, calls = 0;
-    const pending = new Promise(resolve => { finish = resolve; });
+for (const [screen, section] of [['sign-in', 'signIn'], ['sign-up', 'signUp']]) {
+  test(`${screen} records terms before Google, reports failures and allows retry`, async t => {
+    let acceptTerms, attempts = 0;
+    const events = [];
+    const termsPending = new Promise(resolve => { acceptTerms = resolve; });
     const passthrough = ({ children }) => children;
     const native = Object.fromEntries(['KeyboardAvoidingView', 'ScrollView', 'Text', 'TextInput', 'TouchableOpacity', 'View', 'ActivityIndicator'].map(name => [name, name]));
     const load = loadSource({
@@ -17,11 +18,18 @@ for (const screen of ['sign-in', 'sign-up']) {
       'expo-router': { router: {} },
       'react-i18next': { useTranslation: () => ({ t: key => key }) },
       '@/components/auth/AuthAmbientGlow': { AuthAmbientGlow: passthrough },
-      '@/components/auth/AuthFeedback': { AuthFeedback: () => null },
+      '@/components/auth/AuthFeedback': { AuthFeedback: ({ feedback }) => feedback?.message ?? null },
       '@/components/auth/PasswordRequirements': { PasswordRequirements: () => null },
       '@/components/auth/AuthLanguageToggle': { AuthLanguageToggle: () => null },
       '@/components/ui/AppButton': { AppButton: 'AppButton' },
-      '@/services/authService': { markTermsAcceptedForOAuth: async () => {}, startGoogleOAuth: async () => { calls++; await pending; } },
+      '@/services/authService': {
+        markTermsAcceptedForOAuth: async () => { events.push('terms'); await termsPending; },
+        startGoogleOAuth: async () => {
+          events.push('start');
+          const error = ['oauth-cancelled', 'oauth-insecure-context', 'oauth-start-failed'][attempts++];
+          if (error) throw Error(error);
+        },
+      },
       '@/services/profileService': { checkUsernameAvailability: async () => true },
       '@/services/signUpDraft': { loadSignUpDraft: async () => null },
       '@/services/supabase': { supabase: { auth: {} } },
@@ -32,10 +40,19 @@ for (const screen of ['sign-in', 'sign-up']) {
     t.after(async () => { await act(async () => tree.unmount()); });
     const button = () => tree.root.findAllByType('TouchableOpacity').find(node => /continueWithGoogle/.test(node.props.accessibilityLabel || ''));
     await act(async () => { void button().props.onPress(); void button().props.onPress(); });
-    assert.equal(calls, 1);
+    assert.deepEqual(events, ['terms']);
     assert.equal(button().props.disabled, true);
     assert.equal(button().findAllByType('ActivityIndicator').length, 1);
-    await act(async () => finish());
+    await act(async () => acceptTerms());
     assert.equal(button().props.disabled, false);
+    assert.deepEqual(events, ['terms', 'start']);
+    assert.match(JSON.stringify(tree.toJSON()), new RegExp('auth\\.' + section + '\\.googleCancelled'));
+    await act(async () => button().props.onPress());
+    assert.match(JSON.stringify(tree.toJSON()), /auth\.googleSecureContext/);
+    await act(async () => button().props.onPress());
+    assert.match(JSON.stringify(tree.toJSON()), new RegExp('auth\\.' + section + '\\.googleError'));
+    await act(async () => button().props.onPress());
+    assert.equal(button().props.disabled, false);
+    assert.equal(attempts, 4);
   });
 }

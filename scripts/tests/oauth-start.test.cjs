@@ -26,9 +26,11 @@ function setup({ platform = 'ios', result = { type: 'success', url: 'lyfttrack:/
 }
 
 test('a successful native browser return completes its PKCE code without needing a route event', async () => {
-  const app = setup();
-  await app.startGoogleOAuth();
-  assert.deepEqual(app.exchanges, ['native-code']);
+  for (const platform of ['ios', 'android']) {
+    const app = setup({ platform });
+    await app.startGoogleOAuth();
+    assert.deepEqual(app.exchanges, ['native-code']);
+  }
 });
 
 test('native cancellation and provider errors cannot establish a session', async () => {

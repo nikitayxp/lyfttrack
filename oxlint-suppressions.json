@@ -89,9 +89,6 @@
     }
   },
   "app/app/(auth)/sign-in.tsx": {
-    "curly": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
       "count": 4
     },
@@ -106,9 +103,6 @@
     }
   },
   "app/app/(auth)/sign-up.tsx": {
-    "curly": {
-      "count": 1
-    },
     "import/consistent-type-specifier-style": {
       "count": 1
     },

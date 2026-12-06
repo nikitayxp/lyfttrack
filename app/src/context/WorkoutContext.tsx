@@ -22,6 +22,7 @@ import {
   type RecoveredDraftState,
 } from '@/hooks/useActiveWorkoutState';
 import { getPreviousExercisePerformance } from '@/services/workoutService';
+import { normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 type ExerciseStopwatchEntry = {
   startedAtMs: number;
@@ -66,6 +67,9 @@ type WorkoutContextValue = {
   pausedElapsedSeconds: number | null;
   isTimerPaused: boolean;
   toggleTimerPause: () => void;
+  restDeadlineMs: number | null;
+  startRest: (seconds: number) => void;
+  skipRest: () => void;
   ensureWorkoutStarted: () => number;
   resetWorkoutSession: () => void;
   safeDeactivateKeepAwake: () => void;
@@ -94,6 +98,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   const [workoutSessionStartedAtMs, setWorkoutSessionStartedAtMs] = useState<number | null>(null);
   const [isTimerPaused, setIsTimerPaused] = useState(false);
   const [pausedElapsedSeconds, setPausedElapsedSeconds] = useState<number | null>(null);
+  const [restDeadlineMs, setRestDeadlineMs] = useState<number | null>(null);
   const [exerciseStopwatchById, setExerciseStopwatchById] = useState<Record<string, ExerciseStopwatchEntry>>({});
   const [exerciseRestSnapshotById, setExerciseRestSnapshotById] = useState<Record<string, number>>({});
   const keepAwakeStateRef = useRef({ activated: false, deactivated: false });
@@ -111,6 +116,13 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     () => (workoutStartedAtMs === null ? undefined : new Date(workoutStartedAtMs).toISOString()),
     [workoutStartedAtMs]
   );
+
+  const startRest = useCallback((seconds: number) => {
+    const duration = normalizeExerciseRestSeconds(seconds);
+    setRestDeadlineMs(duration > 0 ? Date.now() + duration * 1000 : null);
+  }, []);
+
+  const skipRest = useCallback(() => setRestDeadlineMs(null), []);
 
   const {
     activeExercises,
@@ -135,6 +147,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     sessionStartTime: workoutSessionStartedAtMs === null ? undefined : new Date(workoutSessionStartedAtMs).toISOString(),
     templateId: activeTemplateId,
     workoutName: workoutName ?? undefined,
+    onSetCompleted: startRest,
   });
 
   const isDraftRecoveryPending = currentUserId !== null && isDraftReadPending;
@@ -158,6 +171,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     setWorkoutSessionStartedAtMs(null);
     setIsTimerPaused(false);
     setPausedElapsedSeconds(null);
+    setRestDeadlineMs(null);
     setActiveTemplateId(null);
     setWorkoutName(null);
     setDidRestoreDraft(false);
@@ -498,6 +512,9 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     pausedElapsedSeconds,
     isTimerPaused,
     toggleTimerPause,
+    restDeadlineMs,
+    startRest,
+    skipRest,
     ensureWorkoutStarted,
     resetWorkoutSession,
     safeDeactivateKeepAwake,
@@ -528,10 +545,13 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     didRestoreDraft,
     workoutName,
     removeExercise,
+    restDeadlineMs,
     resetWorkoutSession,
     safeDeactivateKeepAwake,
     setActiveTemplateId,
     setWorkoutName,
+    skipRest,
+    startRest,
     setActiveExercisesWithRef,
     updateSetInput,
     updateSetSide,

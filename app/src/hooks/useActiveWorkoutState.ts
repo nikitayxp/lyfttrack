@@ -22,6 +22,7 @@ import {
   SCHEMA_VERSION,
 } from '@/services/offlineSyncService';
 import { dedupeExerciseNames, type ExerciseNameSource } from '@/utils/exerciseLocalization';
+import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 export type SummaryExercise = ExerciseNameSource & { exerciseId: string };
 
@@ -50,8 +51,6 @@ export type ActiveExercise = {
 };
 
 export type ActiveExercisesUpdater = ActiveExercise[] | ((currentValue: ActiveExercise[]) => ActiveExercise[]);
-
-const DEFAULT_REST_SECONDS = 90;
 
 function parseOptionalWeight(value: string): number | null {
   return toSafeNumber(value, { min: 0, max: INPUT_LIMITS.weightMax, decimals: 2 });
@@ -82,12 +81,6 @@ export function normalizeSetTypeOption(current: SetRow['set_type']): SetTypeOpti
     return normalized as SetTypeOption;
   }
   return 'normal';
-}
-
-export function normalizeExerciseRestSeconds(value: number | null | undefined): number {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return DEFAULT_REST_SECONDS;
-  const normalized = Math.trunc(value);
-  return Math.max(0, Math.min(900, normalized));
 }
 
 export function createSet(

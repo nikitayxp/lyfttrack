@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -19,6 +20,7 @@ type ActiveWorkoutHeaderProps = {
   onDiscard: () => void;
   onToggleTimer: () => void;
   onFinish: () => void;
+  restTimer?: ReactNode;
 };
 
 const color = trainingColors;
@@ -70,6 +72,7 @@ export function ActiveWorkoutHeader({
   onDiscard,
   onToggleTimer,
   onFinish,
+  restTimer,
 }: ActiveWorkoutHeaderProps) {
   const { t } = useTranslation();
   const progress = exercises.flatMap(exercise => exercise.sets.length > 0 ? [{
@@ -149,6 +152,7 @@ export function ActiveWorkoutHeader({
           <Ionicons name="trash-outline" size={18} color={color.textMuted} />
         </Pressable>
       </View>
+      {restTimer}
     </View>
   );
 }

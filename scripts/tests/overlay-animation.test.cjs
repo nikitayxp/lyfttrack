@@ -69,7 +69,7 @@ function setup(platform = 'web') {
       GestureHandlerRootView: 'GestureRoot', GestureDetector: 'GestureDetector',
       Gesture: { Pan: () => {
         const gesture = {};
-        for (const name of ['activeOffsetY', 'failOffsetX', 'onUpdate', 'onEnd']) {
+        for (const name of ['enabled', 'activeOffsetY', 'failOffsetX', 'onUpdate', 'onEnd']) {
           gesture[name] = value => { gesture[`${name}Value`] = value; return gesture; };
         }
         return gesture;
@@ -158,6 +158,11 @@ test('bottom sheet enables input after entry and restores body scrolling after e
   const enter = fixture.animations.find(animation => animation.duration === 220 && animation.complete);
   await act(async () => enter.complete(true));
   assert.ok(tree.root.findAllByType('AnimatedView').some(view => view.props.pointerEvents === 'auto'));
+  assert.equal(tree.root.findByType('Modal').props.onRequestClose, props.onClose);
+  await act(async () => tree.update(React.createElement(DismissibleBottomSheet, { ...props, dismissible: false })));
+  assert.equal(tree.root.findByType('Modal').props.onRequestClose, undefined);
+  assert.equal(tree.root.findByType('Pressable').props.disabled, true);
+  assert.ok(tree.root.findAllByType('GestureDetector').every(node => node.props.gesture.enabledValue === false));
   await act(async () => tree.update(React.createElement(DismissibleBottomSheet, { ...props, visible: false })));
   const exit = fixture.animations.find(animation => animation.target === 300 && animation.complete);
   await act(async () => exit.complete(true));

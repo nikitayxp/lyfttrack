@@ -556,22 +556,19 @@
   },
   "app/app/workout/active.tsx": {
     "curly": {
-      "count": 3
+      "count": 2
     },
     "eqeqeq": {
       "count": 9
     },
     "import/consistent-type-specifier-style": {
-      "count": 15
+      "count": 13
     },
     "no-console": {
       "count": 3
     },
-    "no-unused-vars": {
-      "count": 1
-    },
     "quality/no-known-value-widening": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/exhaustive-deps": {
       "count": 2
@@ -907,7 +904,7 @@
   },
   "app/src/hooks/useActiveWorkoutState.ts": {
     "curly": {
-      "count": 20
+      "count": 19
     },
     "eqeqeq": {
       "count": 3

@@ -17,6 +17,7 @@ async function renderProfile(visibility, relation, onRefresh = () => {}, scenari
       replace: route => scenario.actions?.push(route),
     } },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+    '@/services/authSessionStore': { subscribeAuthSession: () => () => {} },
     '@/context/WorkoutContext': { useWorkoutContext: () => ({ hasActiveWorkout: true }) },
     '@/context/ToastContext': { useAppToast: () => ({ showToast() {} }) },
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {} },

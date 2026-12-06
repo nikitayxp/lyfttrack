@@ -55,13 +55,13 @@ import type { AppLanguage } from '@/i18n/resources';
 import { matchesExerciseSearch } from '@/utils/exerciseSearch';
 import {
   createExercise,
-  getErrorMessage,
   getExercisesCatalog,
   getRecentExerciseIds,
   orderExercisesByIds,
   type ExerciseLibraryEquipmentFilter,
   type ExerciseLibraryMuscleFilter,
-} from '@/services/workoutService';
+} from '@/services/exerciseCatalogService';
+import { getErrorMessage } from '@/services/workoutService';
 import type { Tables } from '@/types/database';
 import { confirmAction } from '@/utils/confirmAction';
 import { showAlert } from '@/utils/showAlert';

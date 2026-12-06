@@ -36,7 +36,6 @@ import {
   getErrorMessage,
   getExercisesByIds,
   getExercisesCatalog,
-  getLastExerciseRestTimes,
   getRecentExerciseIds,
   getExerciseReferenceData,
   getWorkoutDetails,
@@ -49,13 +48,10 @@ import { getTemplateById } from '@/services/templateService';
 import {
   WorkoutSaveValidationError,
   type FinishWorkoutResult,
-  type WorkoutSetProgressDraft,
 } from '@/services/workoutSession.types';
 import {
   createExerciseBlock,
   createExerciseBlockFromSets,
-  normalizeSetTypeOption,
-  getCompletedExerciseNames,
   type ActiveExercise,
   type ActiveSet,
   type CopySetSeed,
@@ -67,6 +63,7 @@ import { useWorkoutContext } from '@/context/WorkoutContext';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ActiveWorkoutHeader } from '@/components/workout/ActiveWorkoutHeader';
+import { WorkoutRestTimer } from '@/components/workout/WorkoutRestTimer';
 import { WorkoutSummary } from '@/components/workout/WorkoutSummary';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
 import { DismissibleBottomSheet } from '@/components/common/DismissibleBottomSheet';
@@ -80,7 +77,6 @@ import {
 import {
   getLocalizedExerciseMuscle,
   getLocalizedExerciseName,
-  type ExerciseNameSource,
 } from '@/utils/exerciseLocalization';
 import Reanimated, { FadeInDown } from 'react-native-reanimated';
 import { matchesExerciseSearch } from '@/utils/exerciseSearch';
@@ -93,6 +89,7 @@ import {
 import { formatPreviousSetLabel, previousColumnWidthForSets, previousLabelFontSize, previousSetForRow } from '@/utils/previousPerformance';
 import { getWorkoutTableLayout, WORKOUT_TABLE_COLUMNS } from '@/utils/workoutTableLayout';
 import { showAlert } from '@/utils/showAlert';
+import { prepareWorkoutFinish } from '@/utils/workoutFinishPreview';
 
 const palette = Colors.dark;
 const MAX_SESSION_WIDTH = 520;
@@ -116,45 +113,6 @@ const EQUIPMENT_FILTER_CHIP_KEYS: readonly ExerciseLibraryEquipmentFilter[] = [
   'bodyweight',
   'kettlebell',
 ];
-
-function buildWorkoutSetDrafts(exercises: ActiveExercise[]): WorkoutSetProgressDraft[] {
-  return exercises.flatMap((exercise) =>
-    exercise.sets.map((setItem) => ({
-      exerciseId: exercise.exercise.id,
-      setNumber: toSafeInteger(setItem.set_number, {
-        min: 1,
-        max: INPUT_LIMITS.setNumberMax,
-      }),
-      weight: toSafeNumber(setItem.weight, {
-        min: 0,
-        max: INPUT_LIMITS.weightMax,
-        decimals: 2,
-      }),
-      reps: toSafeInteger(setItem.reps, {
-        min: 0,
-        max: INPUT_LIMITS.repsMax,
-      }),
-      rir: toSafeInteger(setItem.rir, {
-        min: 0,
-        max: INPUT_LIMITS.rirMax,
-      }),
-      completed: setItem.completed,
-      setType: normalizeSetTypeOption(setItem.set_type),
-      side: setItem.side ?? 'both',
-    }))
-  );
-}
-
-function buildExerciseNotesMap(exercises: ActiveExercise[]): Record<string, string | null> {
-  const result: Record<string, string | null> = {};
-  for (const exercise of exercises) {
-    const id = exercise.exercise.id?.trim();
-    if (!id) continue;
-    const trimmed = (exercise.notes ?? '').trim();
-    result[id] = trimmed.length > 0 ? trimmed : null;
-  }
-  return result;
-}
 
 function buildCatalogCacheKey(filters: ExerciseCatalogFilters): string {
   const muscle = filters.muscle ?? 'all';
@@ -245,7 +203,10 @@ export default function ActiveWorkout() {
   const [isLoadingExercises, setIsLoadingExercises] = useState(true);
   const [exerciseLoadError, setExerciseLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [isFinishModalVisible, setIsFinishModalVisible] = useState(false);
+  const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
+  const [finishError, setFinishError] = useState<string | null>(null);
+  const finishSubmittingRef = useRef(false);
+  const finishDisabled = isSubmitting || !finishPreview?.setCount;
   const [hasManualWorkoutTitle, setHasManualWorkoutTitle] = useState(false);
   // Kept in the workout context so it survives a refresh through the draft.
   const workoutTitleInput = workoutName ?? t('workout.defaultActiveWorkoutName');
@@ -494,20 +455,8 @@ export default function ActiveWorkout() {
 
       try {
         const template = await getTemplateById(normalizedTemplateId);
-        let restSeedByExerciseId: Record<string, number> = {};
-
-        try {
-          restSeedByExerciseId = await getLastExerciseRestTimes(
-            template.exercises.map((entry) => entry.exercise.id)
-          );
-        } catch (error) {
-          console.warn('Unable to load rest history for template preload:', error);
-        }
-
         setActiveExercisesWithRef(
-          template.exercises.map((entry) =>
-            createExerciseBlock(entry.exercise, restSeedByExerciseId[entry.exercise.id] ?? 0)
-          )
+          template.exercises.map((entry) => createExerciseBlock(entry.exercise, entry.rest_seconds))
         );
         setPreloadedTemplateId(template.id);
         applySuggestedWorkoutTitle(template.name);
@@ -660,11 +609,18 @@ export default function ActiveWorkout() {
       setWorkoutTitleInput(t('workout.defaultActiveWorkoutName'));
     }
 
-    setIsFinishModalVisible(true);
-  }, [isSubmitting, setWorkoutTitleInput, t, workoutTitleInput]);
+    setFinishError(null);
+    setFinishPreview(prepareWorkoutFinish(activeExercisesRef.current));
+  }, [activeExercisesRef, isSubmitting, setWorkoutTitleInput, t, workoutTitleInput]);
+
+  function closeFinishModal() {
+    if (!finishSubmittingRef.current) {
+      setFinishPreview(null);
+    }
+  }
 
   async function handleFinishWorkout() {
-    if (isSubmitting) {
+    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0) {
       return;
     }
 
@@ -673,29 +629,11 @@ export default function ActiveWorkout() {
       allowEmpty: true,
     }) ?? t('workout.defaultActiveWorkoutName');
 
-    setIsFinishModalVisible(false);
+    finishSubmittingRef.current = true;
     setIsSubmitting(true);
+    setFinishError(null);
 
     try {
-      const finishSnapshot = activeExercisesRef.current.map((exercise) => ({
-        ...exercise,
-        sets: exercise.sets.map((setItem) => {
-          const hasFilledData = setItem.weightInput.trim() !== '' || setItem.repsInput.trim() !== '';
-          if (!setItem.completed && hasFilledData) {
-            return { ...setItem, completed: true };
-          }
-          return { ...setItem };
-        }),
-      }));
-
-      const setDrafts = buildWorkoutSetDrafts(finishSnapshot);
-      const completedSetCount = setDrafts.filter((draft) => draft.completed === true).length;
-
-      if (completedSetCount === 0) {
-        showAlert(showToast, t('workout.noCompletedSetsTitle'), t('workout.noCompletedSetsDescription'), 'error');
-        return;
-      }
-
       const startedAtMs = workoutStartedAtMs ?? ensureWorkoutStarted();
       const startTime = new Date(startedAtMs).toISOString();
 
@@ -704,29 +642,30 @@ export default function ActiveWorkout() {
         notes: null,
         templateId: activeTemplateId ?? routeTemplateId ?? null,
         exerciseRestSecondsByExerciseId: getExerciseRestSecondsByExerciseId(),
-        notesByExerciseId: buildExerciseNotesMap(finishSnapshot),
+        notesByExerciseId: finishPreview.notesByExerciseId,
         startTime,
         sessionStartTime: new Date(workoutSessionStartedAtMs ?? startedAtMs).toISOString(),
-        setDrafts,
+        setDrafts: finishPreview.setDrafts,
       });
 
       if (result.insertedSetCount <= 0) {
-        showAlert(showToast, t('workout.notSavedTitle'), t('workout.notSavedDescription'), 'error');
+        setFinishError(t('workout.notSavedDescription'));
         return;
       }
 
       setFinishSummary(result);
-      setSummaryExerciseNames(getCompletedExerciseNames(finishSnapshot));
+      setSummaryExerciseNames(finishPreview.exerciseNames);
+      setFinishPreview(null);
       setIsSummaryVisible(true);
       await clearDraft();
     } catch (error) {
-      if (error instanceof WorkoutSaveValidationError) {
-        showAlert(showToast, t('workout.notSavedTitle'), error.message, 'error');
+      if (!(error instanceof WorkoutSaveValidationError)) {
+        setFinishError(t('workout.finishRetryMessage'));
         return;
       }
-
-      showAlert(showToast, t('workout.unableToFinish'), getErrorMessage(error), 'error');
+      setFinishError(error.code === 'session-already-saved' ? t('workout.finishAlreadySaved') : error.message);
     } finally {
+      finishSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   }
@@ -752,7 +691,7 @@ export default function ActiveWorkout() {
       safeDeactivateKeepAwake();
       setExercisePickerVisible(false);
       setCreateExerciseVisible(false);
-      setIsFinishModalVisible(false);
+      setFinishPreview(null);
       setIsDiscardConfirmVisible(false);
 
       try {
@@ -912,6 +851,7 @@ export default function ActiveWorkout() {
           onDiscard={openDiscardWorkoutConfirm}
           onToggleTimer={toggleTimerPause}
           onFinish={openFinishModal}
+          restTimer={activeExercises.length > 0 ? <WorkoutRestTimer /> : null}
         />
 
         <ScrollView
@@ -1314,54 +1254,80 @@ export default function ActiveWorkout() {
       </View>
 
       <DismissibleBottomSheet
-        visible={isFinishModalVisible}
-        onClose={() => setIsFinishModalVisible(false)}
+        visible={finishPreview !== null}
+        onClose={closeFinishModal}
+        dismissible={!isSubmitting}
+        scrollable
         sheetStyle={styles.trainingSheet}
       >
-        <Text style={styles.modalTitle}>{t('workout.finishModalTitle')}</Text>
-        <Text style={styles.finishModalSubtitle}>{t('workout.finishModalSubtitle')}</Text>
+        <ScrollView keyboardShouldPersistTaps="handled">
+          <Text accessibilityRole="header" style={styles.modalTitle}>{t('workout.finishModalTitle')}</Text>
 
-        <Text style={styles.modalOptionLabel}>{t('workout.finishWorkoutTitleLabel')}</Text>
-        <TextInput
-          accessibilityLabel={t('accessibility.workoutTitle', { defaultValue: 'Workout title' })}
-          value={workoutTitleInput}
-          onChangeText={(value) => {
-            setHasManualWorkoutTitle(true);
-            setWorkoutTitleInput(value.substring(0, INPUT_LIMITS.nameMax));
-          }}
-          style={styles.modalInput}
-          placeholder={t('workout.finishWorkoutTitlePlaceholder')}
-          placeholderTextColor={palette.textMuted}
-          autoCapitalize="words"
-          maxLength={INPUT_LIMITS.nameMax}
-        />
+          <Text style={styles.modalOptionLabel}>{t('workout.finishWorkoutTitleLabel')}</Text>
+          <TextInput
+            accessibilityLabel={t('accessibility.workoutTitle', { defaultValue: 'Workout title' })}
+            editable={!isSubmitting}
+            value={workoutTitleInput}
+            onChangeText={(value) => {
+              setHasManualWorkoutTitle(true);
+              setWorkoutTitleInput(value.substring(0, INPUT_LIMITS.nameMax));
+            }}
+            style={styles.modalInput}
+            placeholder={t('workout.finishWorkoutTitlePlaceholder')}
+            placeholderTextColor={palette.textMuted}
+            autoCapitalize="words"
+            maxLength={INPUT_LIMITS.nameMax}
+          />
 
-        <View style={styles.modalButtonRow}>
-          <TouchableOpacity
-            style={styles.modalCancelButton}
-            onPress={() => setIsFinishModalVisible(false)}
-            activeOpacity={ACTIVE_OPACITY}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.cancel')}
-          >
-            <Text style={styles.modalCancelButtonText}>{t('common.cancel')}</Text>
-          </TouchableOpacity>
+          {finishPreview && (
+            <View style={styles.finishPreview}>
+              <Text style={styles.modalOptionLabel}>{t('workout.finishPreviewTitle')}</Text>
+              {finishPreview.setCount === 0 ? (
+                <Text style={styles.finishPreviewText}>{t('workout.noCompletedSetsDescription')}</Text>
+              ) : (
+                <>
+                  <Text style={styles.finishPreviewText}>
+                    {t('workout.finishPreviewTotals', { count: finishPreview.setCount, volume: finishPreview.totalVolume.toLocaleString(language === 'pt' ? 'pt-PT' : 'en-US') })}
+                  </Text>
+                  {finishPreview.exerciseNames.map((exercise) => (
+                    <Text key={exercise.exerciseId} style={styles.finishPreviewText}>
+                      {getLocalizedExerciseName(exercise, language)}
+                    </Text>
+                  ))}
+                </>
+              )}
+            </View>
+          )}
+          {finishError && <Text accessibilityRole="alert" style={styles.finishPreviewError}>{finishError}</Text>}
 
-          <TouchableOpacity
-            style={[styles.modalCreateButton, isSubmitting && styles.modalCreateButtonDisabled]}
-            onPress={() => void handleFinishWorkout()}
-            activeOpacity={ACTIVE_OPACITY}
-            disabled={isSubmitting}
-            accessibilityRole="button"
-            accessibilityLabel={t('workout.finish')}
-          >
-            {isSubmitting ? (
-              <ActivityIndicator size="small" color={palette.bgPrimary} />
-            ) : (
-              <Text style={styles.modalCreateButtonText}>{t('workout.finish')}</Text>
-            )}
-          </TouchableOpacity>
-        </View>
+          <View style={styles.modalButtonRow}>
+            <TouchableOpacity
+              style={styles.modalCancelButton}
+              onPress={closeFinishModal}
+              disabled={isSubmitting}
+              activeOpacity={ACTIVE_OPACITY}
+              accessibilityRole="button"
+              accessibilityLabel={t('common.cancel')}
+            >
+              <Text style={styles.modalCancelButtonText}>{t('common.cancel')}</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.modalCreateButton, finishDisabled && styles.modalCreateButtonDisabled]}
+              onPress={() => void handleFinishWorkout()}
+              activeOpacity={ACTIVE_OPACITY}
+              disabled={finishDisabled}
+              accessibilityRole="button"
+              accessibilityLabel={t('workout.finish')}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={palette.bgPrimary} />
+              ) : (
+                <Text style={styles.modalCreateButtonText}>{t('workout.finish')}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </ScrollView>
       </DismissibleBottomSheet>
 
       <DismissibleBottomSheet
@@ -2521,10 +2487,17 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '800',
   },
-  finishModalSubtitle: {
+  finishPreview: {
+    gap: 4,
+    marginTop: 16,
+  },
+  finishPreviewText: {
     color: palette.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
-    marginBottom: 8,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  finishPreviewError: {
+    color: palette.errorText,
+    marginTop: 12,
   },
 });

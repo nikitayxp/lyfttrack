@@ -98,6 +98,46 @@ test('discarding a paused workout resets pause and its saved elapsed value', asy
   assert.equal(app.current.elapsedSeconds, 0);
 });
 
+test('completing a set starts rest at its prescribed duration and skipping keeps the set completed', async t => {
+  let now = Date.UTC(2026, 10, 19, 12);
+  class Clock extends Date {
+    static now() { return now; }
+  }
+  const app = await setup(t, { Date: Clock });
+  await app.run(c => c.setActiveExercisesWithRef([{ ...exercise('A'), defaultRestSeconds: 45 }]));
+  const block = app.current.activeExercises[0];
+  await app.run(c => c.addSet(block.id));
+  const set = app.current.activeExercises[0].sets[0];
+  await app.run(c => c.handleSetCompletionToggle(block.id, set.id));
+  assert.equal(app.current.restDeadlineMs, now + 45_000);
+  now += 3000;
+  await app.run(c => c.skipRest());
+  assert.equal(app.current.restDeadlineMs, null);
+  assert.equal(app.current.activeExercises[0].sets[0].completed, true);
+  await app.run(c => c.handleSetCompletionToggle(block.id, set.id));
+  assert.equal(app.current.restDeadlineMs, null);
+  await app.run(c => c.handleSetCompletionToggle(block.id, set.id));
+  assert.equal(app.current.restDeadlineMs, now + 45_000);
+});
+
+test('rest with a zero prescription is skipped and manual rest cannot cross accounts or discard', async t => {
+  const app = await setup(t);
+  await app.run(c => c.setActiveExercisesWithRef([{ ...exercise('A'), defaultRestSeconds: 0 }]));
+  const block = app.current.activeExercises[0];
+  await app.run(c => c.addSet(block.id));
+  await app.run(c => c.handleSetCompletionToggle(block.id, app.current.activeExercises[0].sets[0].id));
+  assert.equal(app.current.restDeadlineMs, null);
+  await app.run(c => c.startRest(90));
+  assert.ok(app.current.restDeadlineMs > Date.now());
+  await app.changeUser('B');
+  assert.equal(app.current.restDeadlineMs, null);
+  await app.changeUser('A');
+  assert.equal(app.current.restDeadlineMs, null);
+  await app.run(c => c.startRest(90));
+  await app.run(c => c.clearExercises());
+  assert.equal(app.current.restDeadlineMs, null);
+});
+
 test('changing accounts clears live data and preserves the previous account draft before debounce', async t => {
   const app = await setup(t);
   await app.run(c => { c.setWorkoutName('Workout A'); c.setActiveExercisesWithRef([exercise('A')]); });

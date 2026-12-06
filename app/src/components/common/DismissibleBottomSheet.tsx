@@ -36,6 +36,7 @@ type DismissibleBottomSheetProps = {
   onClose: () => void;
   children: ReactNode;
   sheetStyle?: StyleProp<ViewStyle>;
+  dismissible?: boolean;
   /**
    * Sheets with a ScrollView/FlatList inside: only the handle pans to dismiss,
    * so vertical scrolling still works. Short menus keep the default (whole sheet).
@@ -52,6 +53,7 @@ export function DismissibleBottomSheet({
   onClose,
   children,
   sheetStyle,
+  dismissible = true,
   scrollable = false,
 }: DismissibleBottomSheetProps) {
   const { t } = useTranslation();
@@ -141,6 +143,7 @@ export function DismissibleBottomSheet({
   }, [backdropOpacity, translateY, visible]);
 
   const pan = Gesture.Pan()
+    .enabled(dismissible)
     .activeOffsetY(8)
     .failOffsetX([-24, 24])
     .onUpdate((event) => {
@@ -163,6 +166,7 @@ export function DismissibleBottomSheet({
   // Same drag-to-dismiss on the dimmed area; Pressable tap is the reliable close
   // (RNGH Tap alone can miss the first open on web until a later layout pass).
   const backdropPan = Gesture.Pan()
+    .enabled(dismissible)
     .activeOffsetY(8)
     .failOffsetX([-24, 24])
     .onUpdate((event) => {
@@ -205,13 +209,14 @@ export function DismissibleBottomSheet({
   );
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={onClose}>
+    <Modal visible transparent animationType="none" onRequestClose={dismissible ? onClose : undefined}>
       <GestureHandlerRootView style={styles.flex}>
         <View style={styles.backdropRoot}>
           <GestureDetector gesture={backdropPan}>
             <Animated.View style={[styles.backdropFill, backdropAnimatedStyle]}>
               <Pressable
                 style={StyleSheet.absoluteFill}
+                disabled={!dismissible}
                 onPress={onClose}
                 accessibilityRole="button"
                 accessibilityLabel={t('accessibility.closeModal', { defaultValue: 'Close modal' })}

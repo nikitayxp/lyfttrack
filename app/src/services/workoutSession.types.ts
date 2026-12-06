@@ -64,7 +64,7 @@ export type FinishWorkoutResult = {
   prExerciseIds: string[];
 };
 
-export type WorkoutSaveValidationCode = 'no-completed-sets' | 'no-valid-set-rows';
+export type WorkoutSaveValidationCode = 'no-completed-sets' | 'no-valid-set-rows' | 'session-already-saved';
 
 export class WorkoutSaveValidationError extends Error {
   readonly code: WorkoutSaveValidationCode;

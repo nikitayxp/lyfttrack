@@ -162,7 +162,12 @@ export async function createWorkoutWithSets(
     },
     p_exercises: exercises, p_sets: rows,
   });
-  if (error) throw new Error(`Unable to save workout: ${error.message}`);
+  if (error) {
+    if (error.code === '22023' && error.message.startsWith('This session is already saved with different data.')) {
+      throw new WorkoutSaveValidationError('session-already-saved', error.message);
+    }
+    throw new Error(`Unable to save workout: ${error.message}`);
+  }
   const result = data as { workout_id?: string; inserted_set_count?: number; start_time?: string; end_time?: string } | null;
   if (!result?.workout_id || !Number.isInteger(result.inserted_set_count) || result.inserted_set_count! <= 0 || !result.start_time || !result.end_time) {
     throw new Error('The server did not confirm the saved workout. Please retry.');

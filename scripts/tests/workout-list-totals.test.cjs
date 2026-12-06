@@ -5,6 +5,7 @@ const createSourceLoader = require('./load-source.cjs');
 function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
   setRequests = [], setsPerWorkout = 60, exposesCount = true,
   embeddedHistory = false, embeddedCount = true, requests = [], transformSet = set => set,
+  viewerId = 'owner', friendship = [], requestsToBeFriends = [], visibility = 'friends',
 } = {}) {
   const workouts = Array.from({ length: 20 }, (_, i) => ({
     id: `w${i}`, user_id: 'owner', name: `Workout ${i}`,
@@ -19,11 +20,12 @@ function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
   const supabase = {
     rpc,
     auth: {
-      getSession: async () => ({ data: { session: { access_token: 'owner-token', user: { id: 'owner' } } }, error: null }),
-      getUser: async () => ({ data: { user: { id: 'owner' } }, error: null }),
+      getSession: async () => ({ data: { session: { access_token: 'owner-token', user: { id: viewerId } } }, error: null }),
+      getUser: async () => ({ data: { user: { id: viewerId } }, error: null }),
     },
     from(table) {
-      let rows = table === 'workouts' ? [...workouts] : table === 'sets' ? [...sets] : [];
+      const rowsByTable = { workouts, sets, friends: friendship, friend_requests: requestsToBeFriends, profiles: [{ id: 'owner', visibility }] };
+      let rows = [...(rowsByTable[table] ?? [])];
       let from = 0, to = 999;
       let countMode;
       let includesHistorySets = false;
@@ -34,7 +36,7 @@ function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
           includesHistorySets = embeddedHistory && table === 'workouts' && projection.includes('history_sets:sets');
           return query;
         },
-        maybeSingle() { return Promise.resolve({data:rows[0] ?? null,error:null}); },
+        maybeSingle() { requests.push(table); return Promise.resolve({data:rows[0] ?? null,error:null}); },
         eq(key, value) {
           if (key !== 'viewer_likes.user_id') rows = rows.filter(r => r[key] === value);
           return query;
@@ -211,4 +213,25 @@ test('a summary without history never awards a record, and RIR only adjusts the 
   assert.equal(findWorkoutRecordSets([set], [{ ...summary, has_history: false }]).length, 0);
   assert.equal(findWorkoutRecordSets([set], [{ ...summary, has_history: true }]).length, 0);
   assert.equal(estimateOneRepMax(set.weight, set.reps, set.rir), 34);
+});
+
+test('workout details require an accepted pair for friends-only workouts', async () => {
+  const accepted = [{ id: 'accepted', user_low_id: 'guest', user_high_id: 'owner' }];
+  const pending = [{ id: 'sent', from_user_id: 'guest', to_user_id: 'owner', status: 'pending' }];
+  for (const [options, visible, checksPair] of [
+    [{ viewerId: 'owner' }, true, false],
+    [{ viewerId: 'guest', friendship: accepted }, true, true],
+    [{ viewerId: 'guest', requestsToBeFriends: pending }, false, true],
+    [{ viewerId: 'guest' }, false, true],
+    [{ viewerId: 'guest', friendship: accepted, visibility: 'private' }, false, false],
+    [{ viewerId: 'guest', visibility: 'public' }, true, false],
+  ]) {
+    const requests = [];
+    const service = setup(1000, undefined, { ...options, requests, setsPerWorkout: 1 });
+    const details = service.getWorkoutDetails('w0');
+    if (visible) assert.equal((await details).totalSets, 1);
+    else await assert.rejects(details, /permission/);
+    assert.equal(requests.filter(table => table === 'friends').length, Number(checksPair));
+    assert.ok(!requests.includes('friend_requests'));
+  }
 });

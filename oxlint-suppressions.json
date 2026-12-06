@@ -1210,14 +1210,11 @@
     "quality/no-array-filter-map": {
       "count": 3
     },
-    "quality/no-known-value-widening": {
-      "count": 2
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "unicorn/prefer-string-replace-all": {
-      "count": 4
+      "count": 3
     }
   },
   "app/src/services/statsService.ts": {

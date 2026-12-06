@@ -907,17 +907,6 @@
       "count": 1
     }
   },
-  "app/src/hooks/useAthleteHistory.ts": {
-    "curly": {
-      "count": 10
-    },
-    "import/consistent-type-specifier-style": {
-      "count": 3
-    },
-    "typescript/use-unknown-in-catch-callback-variable": {
-      "count": 2
-    }
-  },
   "app/src/hooks/useExerciseDetailsData.ts": {
     "curly": {
       "count": 5

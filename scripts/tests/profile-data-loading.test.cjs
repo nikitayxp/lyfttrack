@@ -439,3 +439,20 @@ test('a page that sees the saved comment before its response keeps the count at 
   assert.deepEqual(Array.from(modal().comments, comment => comment.id), ['stored']);
   assert.equal(card().commentsCount, 1);
 });
+
+test('a failed history continuation retries the same page and clears its error on success', async t => {
+  const pages = [];
+  const app = await setup(t, async (_filter, page, id) => {
+    pages.push(page);
+    if (page === 0) return Array.from({ length: 20 }, (_, index) => ({ id: 'initial-' + index, user_id: id }));
+    if (pages.length === 2) throw Error('Next page unavailable');
+    return [{ id: 'second-page', user_id: id }];
+  });
+  await app.nextPage();
+  assert.equal(app.tree.root.findAllByType('Text').some(node => node.props.children === 'Next page unavailable'), true);
+  assert.equal(app.tree.root.findAllByType('WorkoutCard').length, 20);
+  await app.nextPage();
+  assert.deepEqual(pages, [0, 1, 1]);
+  assert.equal(app.tree.root.findAllByType('WorkoutCard').length, 21);
+  assert.equal(app.tree.root.findAllByType('Text').some(node => node.props.children === 'Next page unavailable'), false);
+});

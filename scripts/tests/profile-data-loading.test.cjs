@@ -8,7 +8,8 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 async function setup(t, resolveHistory = async () => [], resolveComments = async () => [], resolveRecords = async () => new Map(),
   resolveProfile = async id => ({ id, username: 'Owner' }),
-  resolveSession = async id => ({ id, email: 'test@example.test' })) {
+  resolveSession = async id => ({ id, email: 'test@example.test' }),
+  publishComment = async (workoutId, content) => ({ id: 'saved-comment', workout_id: workoutId, user_id: 'owner', content, created_at: '2026-10-19T12:00:00Z' })) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let profileCalls = 0;
   let account = 'owner';
@@ -29,6 +30,7 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
     'expo-router': { router: {}, useFocusEffect: callback => React.useEffect(() => callback(), [callback]) },
     '@expo/vector-icons': { Ionicons: 'Icon' },
     'react-i18next': { useTranslation: () => ({ t: translate, i18n: { language: 'pt', resolvedLanguage: 'pt' } }) },
+    '@/services/authSessionStore': { subscribeAuthSession: () => () => {} },
     '@/constants/theme': loadSource()('app/src/constants/Colors.ts'),
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {} },
     '@/context/ToastContext': { useAppToast: () => ({ showToast }) },
@@ -49,7 +51,7 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
     '@/services/interactionService': {
       getWorkoutComments: resolveComments,
       getCurrentCommentAuthorProfile: async () => ({ id: 'owner', username: 'Owner' }),
-      addComment: async (workoutId, content) => ({ id: 'saved-comment', workout_id: workoutId, user_id: 'owner', content, created_at: '2026-10-19T12:00:00Z' }),
+      addComment: publishComment,
     },
     '@/components/feed/FeedCommentsModal': { FeedCommentsModal: props => React.createElement('Comments', props) },
     '@/components/feed/WorkoutFeedCard': { WorkoutFeedCard: props => React.createElement('WorkoutCard', props) },
@@ -57,7 +59,7 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
     '@/components/profile/TrophyRoom': { TrophyRoom: () => null, TrophyRoomPreview: () => null },
     '@/components/profile/BodyWeightChart': { BodyWeightChart: () => null },
     '@/components/history/HistoryJumpBar': { HistoryJumpBar: props => React.createElement('HistoryFilter', props) },
-    '@/utils/showAlert': {},
+    '@/utils/showAlert': { showAlert() {} },
   });
   const Screen = load('app/app/(tabs)/profile.tsx').default;
   let tree;
@@ -375,4 +377,64 @@ test('a new history filter can paginate while the previous filter has a pending 
   assert.ok(ids().includes('filtered-next'));
   await act(async () => finishOldPage([{ id: 'old-next', user_id: 'owner' }]));
   assert.ok(!ids().includes('old-next'));
+});
+
+test('a failed send on an earlier workout cannot replace the current comment text', async t => {
+  let rejectSend;
+  const app = await setup(t, async () => [
+    { id: 'first', user_id: 'owner', name: 'First', comments_count: 7 },
+    { id: 'second', user_id: 'owner', name: 'Second', comments_count: 3 },
+  ], undefined, undefined, undefined, undefined, () => new Promise((_resolve, reject) => { rejectSend = reject; }));
+  const cards = () => app.tree.root.findAllByType('WorkoutCard');
+  const modal = () => app.tree.root.findByType('Comments').props;
+  await act(async () => cards()[0].props.onOpenComments());
+  await act(async () => modal().onChangeInput('First draft'));
+  await act(async () => modal().onSend());
+  await act(async () => modal().onClose());
+  await act(async () => cards()[1].props.onOpenComments());
+  await act(async () => modal().onChangeInput('Second draft'));
+  await act(async () => rejectSend(new Error('Offline')));
+  assert.equal(modal().workoutName, 'Second');
+  assert.equal(modal().inputValue, 'Second draft');
+  assert.equal(modal().isSending, false);
+});
+
+test('reopening the workout restores the failed comment when the composer is empty', async t => {
+  let rejectSend;
+  const app = await setup(t, async () => [{ id: 'workout', user_id: 'owner', comments_count: 1 }],
+    async (_id, { offset }) => offset === 0 ? [{ id: 'existing', content: 'Existing comment' }] : [],
+    undefined, undefined, undefined, () => new Promise((_resolve, reject) => { rejectSend = reject; }));
+  const card = () => app.tree.root.findByType('WorkoutCard').props;
+  const modal = () => app.tree.root.findByType('Comments').props;
+  await act(async () => card().onOpenComments());
+  await act(async () => modal().onChangeInput('Recover this text'));
+  await act(async () => modal().onSend());
+  await act(async () => modal().onClose());
+  await act(async () => card().onOpenComments());
+  await act(async () => modal().onLoadMore());
+  await act(async () => rejectSend(new Error('Offline')));
+  assert.equal(modal().inputValue, 'Recover this text');
+  assert.deepEqual(Array.from(modal().comments, comment => comment.id), ['existing']);
+  assert.equal(card().commentsCount, 1);
+});
+
+test('a page that sees the saved comment before its response keeps the count at one', async t => {
+  const saved = { id: 'stored', workout_id: 'workout', user_id: 'owner', content: 'New comment', created_at: '2026-10-19T12:00:00Z' };
+  let acceptSend;
+  let stored = false;
+  const app = await setup(t, async () => [{ id: 'workout', user_id: 'owner', comments_count: 0 }],
+    async (_id, { offset }) => stored && offset === 0 ? [saved] : [],
+    undefined, undefined, undefined, () => new Promise(resolve => { acceptSend = resolve; }));
+  const card = () => app.tree.root.findByType('WorkoutCard').props;
+  const modal = () => app.tree.root.findByType('Comments').props;
+  await act(async () => card().onOpenComments());
+  await act(async () => modal().onChangeInput(saved.content));
+  await act(async () => modal().onSend());
+  stored = true;
+  await act(async () => modal().onClose());
+  await act(async () => card().onOpenComments());
+  await act(async () => modal().onLoadMore());
+  await act(async () => acceptSend(saved));
+  assert.deepEqual(Array.from(modal().comments, comment => comment.id), ['stored']);
+  assert.equal(card().commentsCount, 1);
 });

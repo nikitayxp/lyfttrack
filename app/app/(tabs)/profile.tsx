@@ -26,11 +26,7 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { FeedCommentsModal } from '@/components/feed/FeedCommentsModal';
 import { WorkoutFeedCard } from '@/components/feed/WorkoutFeedCard';
 import {
-  addComment,
-  getCurrentCommentAuthorProfile,
   toggleLike,
-  type CommentAuthorProfile,
-  type WorkoutCommentWithProfile,
 } from '@/services/interactionService';
 import { getProfile, type ProfileRow } from '@/services/profileService';
 import { addWeight, getWeightHistory, parseBodyWeightInput, type BodyMeasurementEntry } from '@/services/measurementService';
@@ -240,11 +236,12 @@ export default function ProfileScreen() {
   const bootstrapRequestRef = useRef(0);
   const hasFocusedProfileRef = useRef(false);
   const [optimisticLikeState, setOptimisticLikeState] = useState<Record<string, FeedLikeInteractionState>>({});
-  const { commentsByWorkoutId, setCommentsByWorkoutId, commentCountByWorkoutId, setCommentCountByWorkoutId, hasMoreCommentsByWorkoutId, isCommentsLoading, isLoadingMoreComments, commentsError, setCommentsError, loadCommentsForWorkout } = useWorkoutComments();
-  const [selectedWorkoutForComments, setSelectedWorkoutForComments] = useState<WorkoutFeedItem | null>(null);
-  const [isSendingComment, setIsSendingComment] = useState(false);
-  const [commentInputValue, setCommentInputValue] = useState('');
-  const [currentCommentAuthor, setCurrentCommentAuthor] = useState<CommentAuthorProfile | null>(null);
+  const {
+    commentCountByWorkoutId, comments: selectedWorkoutComments, hasMoreComments,
+    isCommentsLoading, isLoadingMoreComments, commentsError, isSendingComment,
+    selectedWorkoutForComments, commentInputValue, setCommentInputValue,
+    openCommentsModal, closeCommentsModal, sendComment, retryComments, loadMoreComments, retainWorkoutComments,
+  } = useWorkoutComments(message => showAlert(showToast, t('profile.commentAddError'), message, 'error'));
 
   const resetHistoryInteractions = useCallback((data: WorkoutFeedItem[]) => {
     setOptimisticLikeState((currentState) => {
@@ -260,32 +257,8 @@ export default function ProfileScreen() {
       return nextState;
     });
 
-    setCommentsByWorkoutId((currentState) => {
-      const validWorkoutIds = new Set(data.map((item) => item.id));
-      const nextState: Record<string, WorkoutCommentWithProfile[]> = {};
-
-      for (const [workoutId, state] of Object.entries(currentState)) {
-        if (validWorkoutIds.has(workoutId)) {
-          nextState[workoutId] = state;
-        }
-      }
-
-      return nextState;
-    });
-
-    setCommentCountByWorkoutId((currentState) => {
-      const validWorkoutIds = new Set(data.map((item) => item.id));
-      const nextState: Record<string, number> = {};
-
-      for (const [workoutId, state] of Object.entries(currentState)) {
-        if (validWorkoutIds.has(workoutId)) {
-          nextState[workoutId] = state;
-        }
-      }
-
-      return nextState;
-    });
-  }, [setCommentsByWorkoutId, setCommentCountByWorkoutId]);
+    retainWorkoutComments(data);
+  }, [retainWorkoutComments]);
 
   const { workouts, historyError, isLoadingHistory, isLoadingMore, reloadHistory, loadNextHistoryPage, removeWorkout, stopInitialLoad } =
     useProfileWorkoutHistory(authUserId, historyPeriodKey, historySearch, resetHistoryInteractions);
@@ -499,22 +472,6 @@ export default function ProfileScreen() {
     }
   }, [authUserId, isRefreshing, loadNextHistoryPage]);
 
-  const ensureCurrentCommentAuthor = useCallback(async (): Promise<CommentAuthorProfile | null> => {
-    if (currentCommentAuthor) {
-      return currentCommentAuthor;
-    }
-
-    try {
-      const profileData = await getCurrentCommentAuthorProfile();
-      setCurrentCommentAuthor(profileData);
-      return profileData;
-    } catch {
-      return null;
-    }
-  }, [currentCommentAuthor]);
-
-
-
   const handleOpenStats = useCallback(() => {
     router.push('/(tabs)/stats' as any);
   }, []);
@@ -534,129 +491,6 @@ export default function ProfileScreen() {
   const handleStartFreeWorkout = useCallback(() => {
     router.push('/workout/active' as any);
   }, []);
-
-  const openCommentsModal = useCallback(
-    (workout: WorkoutFeedItem) => {
-      setSelectedWorkoutForComments(workout);
-      setCommentInputValue('');
-      setCommentsError(null);
-      void ensureCurrentCommentAuthor();
-      void loadCommentsForWorkout(workout.id);
-    },
-    [ensureCurrentCommentAuthor, loadCommentsForWorkout, setCommentsError]
-  );
-
-  const closeCommentsModal = useCallback(() => {
-    setSelectedWorkoutForComments(null);
-    setCommentInputValue('');
-    setCommentsError(null);
-  }, [setCommentsError]);
-
-  const sendComment = useCallback(async () => {
-    if (!selectedWorkoutForComments || isSendingComment) {
-      return;
-    }
-
-    const workoutId = selectedWorkoutForComments.id;
-    const trimmedComment = commentInputValue.trim();
-
-    if (!trimmedComment) {
-      return;
-    }
-
-    const author = currentCommentAuthor;
-    const optimisticCommentId = `optimistic-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    const optimisticComment: WorkoutCommentWithProfile = {
-      id: optimisticCommentId,
-      workout_id: workoutId,
-      user_id: author?.id ?? 'optimistic-author',
-      content: trimmedComment,
-      created_at: new Date().toISOString(),
-      profile: author,
-    };
-
-    setCommentInputValue('');
-    setIsSendingComment(true);
-
-    setCommentsByWorkoutId((currentState) => {
-      const currentComments = currentState[workoutId] ?? [];
-
-      return {
-        ...currentState,
-        [workoutId]: [...currentComments, optimisticComment],
-      };
-    });
-
-    setCommentCountByWorkoutId((currentState) => {
-      const baseCount = currentState[workoutId] ?? selectedWorkoutForComments.comments_count;
-
-      return {
-        ...currentState,
-        [workoutId]: baseCount + 1,
-      };
-    });
-
-    try {
-      const savedComment = await addComment(workoutId, trimmedComment);
-
-      setCommentsByWorkoutId((currentState) => {
-        const currentComments = currentState[workoutId] ?? [];
-
-        return {
-          ...currentState,
-          [workoutId]: currentComments.map((comment) => {
-            if (comment.id !== optimisticCommentId) {
-              return comment;
-            }
-
-            return {
-              id: savedComment.id,
-              workout_id: savedComment.workout_id,
-              user_id: savedComment.user_id,
-              content: savedComment.content,
-              created_at: savedComment.created_at,
-              profile: comment.profile,
-            };
-          }),
-        };
-      });
-
-      void ensureCurrentCommentAuthor();
-    } catch (error) {
-      setCommentsByWorkoutId((currentState) => {
-        const currentComments = currentState[workoutId] ?? [];
-
-        return {
-          ...currentState,
-          [workoutId]: currentComments.filter((comment) => comment.id !== optimisticCommentId),
-        };
-      });
-
-      setCommentCountByWorkoutId((currentState) => {
-        const baseCount = currentState[workoutId] ?? selectedWorkoutForComments.comments_count + 1;
-
-        return {
-          ...currentState,
-          [workoutId]: Math.max(0, baseCount - 1),
-        };
-      });
-
-      setCommentInputValue(trimmedComment);
-      showAlert(showToast, t('profile.commentAddError'), getErrorMessage(error), 'error');
-    } finally {
-      setIsSendingComment(false);
-    }
-  }, [
-    commentInputValue,
-    currentCommentAuthor,
-    ensureCurrentCommentAuthor,
-    isSendingComment,
-    selectedWorkoutForComments,
-    showToast,
-    t,
-    setCommentsByWorkoutId,
-    setCommentCountByWorkoutId,
-  ]);
 
   const handleToggleLike = useCallback(async (workout: WorkoutFeedItem) => {
     let previousState: FeedLikeInteractionState | undefined;
@@ -1112,9 +946,6 @@ export default function ProfileScreen() {
     );
   }, [handleStartFreeWorkout, historyError, historyPeriodKey, historySearch, isLoadingHistory, t]);
 
-  const selectedWorkoutComments = selectedWorkoutForComments
-    ? commentsByWorkoutId[selectedWorkoutForComments.id] ?? []
-    : [];
 
   return (
     <>
@@ -1245,9 +1076,9 @@ export default function ProfileScreen() {
       </Modal>
 
       <FeedCommentsModal
-        hasMore={Boolean(selectedWorkoutForComments && hasMoreCommentsByWorkoutId[selectedWorkoutForComments.id])}
+        hasMore={hasMoreComments}
         isLoadingMore={isLoadingMoreComments}
-        onLoadMore={() => { if (selectedWorkoutForComments) void loadCommentsForWorkout(selectedWorkoutForComments.id, true); }}
+        onLoadMore={loadMoreComments}
         visible={selectedWorkoutForComments !== null}
         workoutName={selectedWorkoutForComments?.name ?? t('profile.workoutFallback')}
         comments={selectedWorkoutComments}
@@ -1258,13 +1089,7 @@ export default function ProfileScreen() {
         onChangeInput={setCommentInputValue}
         onClose={closeCommentsModal}
         onSend={() => void sendComment()}
-        onRetry={() => {
-          if (!selectedWorkoutForComments) {
-            return;
-          }
-
-          void loadCommentsForWorkout(selectedWorkoutForComments.id);
-        }}
+        onRetry={retryComments}
       />
     </>
   );

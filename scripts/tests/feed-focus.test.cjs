@@ -20,6 +20,7 @@ async function mountFeed(t, {
       data.length === 0 ? ListEmptyComponent : data.map((item, index) => React.createElement(React.Fragment, { key: item.id }, renderItem({ item, index }))));
   }
   const load = createSourceLoader({
+    '@/services/authSessionStore': { subscribeAuthSession: () => () => {} },
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {} },
     'react-native': { ActivityIndicator: 'Spinner', FlatList: List, RefreshControl: 'Refresh', StyleSheet: { create: value => value }, Text: 'Text', TouchableOpacity: 'Button', View: 'View', DeviceEventEmitter: { addListener: () => ({ remove() {} }) } },
     'react-native-reanimated': { __esModule: true, default: { View: 'AnimatedView' }, FadeInDown: animation, FadeInUp: animation, LinearTransition: animation },

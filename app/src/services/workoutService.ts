@@ -1,12 +1,15 @@
 import { loadAllRows } from '@/services/queryPages';
 import { getWorkoutRecordSummaries } from '@/services/workoutReadModels';
+import { collectWorkoutCardSamples, composeWorkoutCards } from '@/services/workoutCardReadModel';
+import type { PublicProfile, RawWorkoutFeedRow, RawWorkoutFeedSetRow, RelationCountRow, WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
 import { workoutReferenceCache, invalidateWorkoutDataCache } from '@/services/dataCache';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
 import type { Tables, TablesInsert } from '@/types/database';
 import { INPUT_LIMITS, sanitizeText, toSafeInteger, toSafeNumber } from '@/utils/inputValidation';
-import type { WorkoutSetDraft, WorkoutSetProgressDraft, WorkoutSetType } from './workoutSession.types';
+import { normalizeSetType } from '@/services/workoutSession.types';
+import type { WorkoutSetDraft, WorkoutSetProgressDraft, WorkoutSetType } from '@/services/workoutSession.types';
 import {
   EMPTY_PERSONAL_BEST,
   isRecordSet,
@@ -20,7 +23,9 @@ export { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 export { createCustomExercisesForImport, createExercise, getExercisesByIds, getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
 export type { CreateExerciseInput, ExerciseCatalogFilters, ExerciseCatalogItem, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
 export { normalizeWriteText } from '@/utils/inputValidation';
-export type { WorkoutSetType } from './workoutSession.types';
+export type { WorkoutSetType } from '@/services/workoutSession.types';
+export { normalizeSetType } from '@/services/workoutSession.types';
+export type { PublicProfile, WorkoutFeedExerciseGroup, WorkoutFeedExerciseSet, WorkoutFeedItem } from '@/services/workoutCardReadModel';
 export type WorkoutExerciseRow = Tables<'workout_exercises'>;
 export type ProfileRow = Tables<'profiles'>;
 
@@ -69,38 +74,6 @@ export type WorkoutMonthBucket = {
   year: number;
   month: number;
   count: number;
-};
-
-export type PublicProfile = Pick<ProfileRow, 'id' | 'username' | 'full_name' | 'avatar_url'>;
-
-export type WorkoutFeedItem = Pick<
-  Tables<'workouts'>,
-  'id' | 'name' | 'notes' | 'start_time' | 'end_time' | 'user_id'
-> & {
-  profile: PublicProfile | null;
-  totalVolume: number;
-  totalSets: number;
-  /** Sets excluding warm-ups, for the "count working sets only" preference. */
-  workingSets: number;
-  prCount: number | null;
-  exerciseNames: ExerciseNameSource[];
-  exerciseGroups: WorkoutFeedExerciseGroup[];
-  likes_count: number;
-  comments_count: number;
-  has_liked: boolean;
-  latest_comment?: { content: string; author: string } | null;
-};
-
-export type WorkoutFeedExerciseSet = Pick<Tables<'sets'>, 'id' | 'set_number' | 'weight' | 'reps' | 'rir'> & {
-  set_type: WorkoutSetType;
-};
-
-export type WorkoutFeedExerciseGroup = {
-  exercise_id: string | null;
-  exercise_name: string;
-  name_en: string | null;
-  name_pt: string | null;
-  sets: WorkoutFeedExerciseSet[];
 };
 
 export type PreviousExercisePerformanceSet = {
@@ -156,38 +129,6 @@ export type WorkoutDetails = Pick<
 
 // ---------- Helpers ----------
 
-function normalizeNumber(value: number | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  return Number.isFinite(value) ? value : null;
-}
-
-export function normalizeSetType(value: string | null | undefined): WorkoutSetType {
-  if (!value) {
-    return 'normal';
-  }
-
-  const normalized = value.trim().toLowerCase();
-
-  if (normalized === 'normal' || normalized === 'working') return 'normal';
-  if (normalized === 'warmup') return 'warmup';
-  if (normalized === 'dropset' || normalized === 'drop') return 'drop';
-  if (normalized === 'failure') return 'failure';
-
-  return 'normal';
-}
-
-function normalizeOptionalText(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 export function normalizeIsoTimestamp(value: string, label: string): string {
   const normalized = sanitizeText(value, { maxLength: 64, allowEmpty: false, stripTags: false });
 
@@ -231,15 +172,6 @@ export function normalizeOptionalId(value: string | null | undefined): string | 
   return trimmed.length > 0 ? trimmed : null;
 }
 
-type RelationCountRow = {
-  count: number | null;
-};
-
-type RawWorkoutFeedRow = Tables<'workouts'> & {
-  workout_likes?: RelationCountRow[] | null;
-  workout_comments?: RelationCountRow[] | null;
-};
-
 type ExerciseSummary = Pick<
   ExerciseCatalogItem,
   'id' | 'name' | 'name_en' | 'name_pt' | 'muscle_group' | 'equipment' | 'is_custom' | 'created_by' | 'image_url'
@@ -253,16 +185,6 @@ type RawWorkoutDetailsSetRow = Pick<
   Tables<'sets'>,
   'id' | 'set_number' | 'weight' | 'reps' | 'rir' | 'set_type' | 'workout_exercise_id' | 'exercise_id' | 'side'
 >;
-
-type RawWorkoutFeedSetRow = Pick<
-  Tables<'sets'>,
-  'id' | 'workout_id' | 'exercise_id' | 'set_number' | 'weight' | 'reps' | 'rir' | 'set_type'
-> & {
-  exercises?:
-    | Pick<ExerciseCatalogItem, 'id' | 'name' | 'name_en' | 'name_pt'>
-    | Pick<ExerciseCatalogItem, 'id' | 'name' | 'name_en' | 'name_pt'>[]
-    | null;
-};
 
 type RawWorkoutHistoryRow = RawWorkoutFeedRow & {
   history_sets?: Omit<RawWorkoutFeedSetRow, 'workout_id'>[];
@@ -324,20 +246,6 @@ export function extractSupabaseErrorMeta(error: unknown): SupabaseErrorMeta {
   };
 }
 
-function extractRelationCount(rows: RelationCountRow[] | null | undefined): number {
-  if (!rows || rows.length === 0) {
-    return 0;
-  }
-
-  const count = rows[0]?.count;
-
-  if (typeof count !== 'number' || !Number.isFinite(count)) {
-    return 0;
-  }
-
-  return count;
-}
-
 async function getPublicProfilesByIds(userIds: string[]): Promise<Map<string, PublicProfile>> {
   const uniqueUserIds = [...new Set(userIds.filter(Boolean))];
 
@@ -392,135 +300,6 @@ function sortWorkoutDetailsSets(a: WorkoutDetailsSet, b: WorkoutDetailsSet): num
   }
 
   return a.id.localeCompare(b.id);
-}
-
-function sortWorkoutFeedExerciseSets(a: Pick<WorkoutFeedExerciseSet, 'id' | 'set_number'>, b: Pick<WorkoutFeedExerciseSet, 'id' | 'set_number'>): number {
-  const aNumber = a.set_number ?? Number.MAX_SAFE_INTEGER;
-  const bNumber = b.set_number ?? Number.MAX_SAFE_INTEGER;
-
-  if (aNumber !== bNumber) {
-    return aNumber - bNumber;
-  }
-
-  return a.id.localeCompare(b.id);
-}
-
-type WorkoutFeedAggregate = {
-  totalVolume: number;
-  totalSets: number;
-  workingSets: number;
-  exerciseNames: ExerciseNameSource[];
-  exerciseGroups: WorkoutFeedExerciseGroup[];
-};
-
-function aggregateWorkoutFeedSets(rows: RawWorkoutFeedSetRow[]): Map<string, WorkoutFeedAggregate> {
-  const aggregateByWorkout = new Map<string, WorkoutFeedAggregate>();
-  const groupIndexByWorkout = new Map<string, Map<string, number>>();
-
-  for (const row of rows) {
-    const workoutId = normalizeOptionalId(row.workout_id);
-
-    if (!workoutId) {
-      continue;
-    }
-
-    const aggregate =
-      aggregateByWorkout.get(workoutId) ?? {
-        totalVolume: 0,
-        totalSets: 0,
-        workingSets: 0,
-        exerciseNames: [],
-        exerciseGroups: [],
-      };
-
-    const groupIndex = groupIndexByWorkout.get(workoutId) ?? new Map<string, number>();
-    const exerciseData = resolveEmbeddedObject(row.exercises);
-    const normalizedExerciseName = normalizeOptionalText(exerciseData?.name) ?? 'Exercicio';
-    const exerciseNameSource: ExerciseNameSource = {
-      name: normalizedExerciseName,
-      name_en: normalizeOptionalText(exerciseData?.name_en),
-      name_pt: normalizeOptionalText(exerciseData?.name_pt),
-    };
-    const normalizedExerciseId = normalizeOptionalId(row.exercise_id);
-    const groupKey = `${normalizedExerciseId ?? 'unknown'}:${normalizedExerciseName.toLowerCase()}`;
-
-    const weight = normalizeNumber(row.weight) ?? 0;
-    const reps = normalizeNumber(row.reps) ?? 0;
-
-    aggregate.totalSets += 1;
-
-    // Both counts are carried so the screens can honour the preference without
-    // the services having to know it exists.
-    if (normalizeSetType(row.set_type) !== 'warmup') {
-      aggregate.workingSets += 1;
-    }
-
-    aggregate.totalVolume += Math.max(0, weight) * Math.max(0, reps);
-
-    aggregate.exerciseNames.push(exerciseNameSource);
-
-    let groupPosition = groupIndex.get(groupKey);
-
-    if (groupPosition === undefined) {
-      aggregate.exerciseGroups.push({
-        exercise_id: normalizedExerciseId,
-        exercise_name: normalizedExerciseName,
-        name_en: exerciseNameSource.name_en,
-        name_pt: exerciseNameSource.name_pt,
-        sets: [],
-      });
-
-      groupPosition = aggregate.exerciseGroups.length - 1;
-      groupIndex.set(groupKey, groupPosition);
-    }
-
-    aggregate.exerciseGroups[groupPosition].sets.push({
-      id: row.id,
-      set_number: row.set_number,
-      weight: row.weight,
-      reps: row.reps,
-      rir: row.rir,
-      set_type: normalizeSetType(row.set_type),
-    });
-
-    groupIndexByWorkout.set(workoutId, groupIndex);
-    aggregateByWorkout.set(workoutId, aggregate);
-  }
-
-  for (const aggregate of aggregateByWorkout.values()) {
-    aggregate.exerciseNames = dedupeExerciseNames(aggregate.exerciseNames);
-
-    for (const group of aggregate.exerciseGroups) {
-      group.sets.sort(sortWorkoutFeedExerciseSets);
-    }
-  }
-
-  return aggregateByWorkout;
-}
-
-function samplesFromFeedAggregate(aggregate: Pick<WorkoutFeedAggregate, 'exerciseGroups'> | undefined): PersonalRecordSetSample[] {
-  if (!aggregate) {
-    return [];
-  }
-
-  const samples: PersonalRecordSetSample[] = [];
-
-  for (const group of aggregate.exerciseGroups) {
-    const exerciseId = (group.exercise_id ?? '').trim();
-    if (!exerciseId) {
-      continue;
-    }
-
-    for (const setItem of group.sets) {
-      samples.push({
-        exerciseId,
-        weight: setItem.weight,
-        reps: setItem.reps,
-      });
-    }
-  }
-
-  return samples;
 }
 
 async function resolvePrCountsByWorkoutId(
@@ -1028,10 +807,6 @@ export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
   if (ownLikesError) throw new Error(`Unable to load like status: ${ownLikesError.message}`);
   const likedWorkoutIds = new Set((ownLikes ?? []).map(row => row.workout_id));
 
-  allSets.sort((a, b) => (a.exercise_id ?? '').localeCompare(b.exercise_id ?? '') || sortWorkoutFeedExerciseSets(a, b));
-
-  const aggregateByWorkout = aggregateWorkoutFeedSets((allSets as RawWorkoutFeedSetRow[] | null) ?? []);
-
   const { data: latestCommentsData, error: latestCommentsError } = await latestCommentsPromise;
   if (latestCommentsError) console.warn('[workout-comments] Unable to load previews', {message: latestCommentsError.message});
   const latestCommentByWorkout = new Map<string, { content: string; author: string }>();
@@ -1039,32 +814,11 @@ export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
     latestCommentByWorkout.set(comment.workout_id, { content: comment.content, author: comment.author ?? 'Atleta' });
   }
 
-  const cards = rawWorkouts.map((workout): WorkoutFeedItem => {
-    const aggregate = aggregateByWorkout.get(workout.id);
-
-    return {
-      id: workout.id,
-      user_id: workout.user_id,
-      name: workout.name,
-      notes: workout.notes,
-      start_time: workout.start_time,
-      end_time: workout.end_time,
-      profile: profileByUserId.get(workout.user_id) ?? null,
-      totalVolume: Math.round(aggregate?.totalVolume ?? 0),
-      totalSets: aggregate?.totalSets ?? 0,
-      workingSets: aggregate?.workingSets ?? 0,
-      prCount: null,
-      exerciseNames: aggregate?.exerciseNames ?? [],
-      exerciseGroups: aggregate?.exerciseGroups ?? [],
-      likes_count: extractRelationCount(workout.workout_likes),
-      comments_count: extractRelationCount(workout.workout_comments),
-      has_liked: likedWorkoutIds.has(workout.id),
-      latest_comment: latestCommentByWorkout.get(workout.id) ?? null,
-    };
-  });
+  const cards = composeWorkoutCards(rawWorkouts, allSets, profileByUserId, likedWorkoutIds)
+    .map(card => ({ ...card, latest_comment: latestCommentByWorkout.get(card.id) ?? null }));
   const recordCounts = recordSummaries.then(summaries => summaries === null ? null : resolvePrCountsByWorkoutId(
     rawWorkouts,
-    new Map(cards.map(card => [card.id, samplesFromFeedAggregate(card)])),
+    collectWorkoutCardSamples(cards),
     summaries
   ));
   return { workouts: cards, recordCounts };
@@ -1563,7 +1317,7 @@ export async function deleteWorkout(workoutId: string): Promise<void> {
 export async function getUserWorkoutRecordCounts(workouts: WorkoutFeedItem[]): Promise<Map<string, number>> {
   if (!workouts.length) return new Map();
   await getSessionUserOrThrow();
-  const samples = new Map(workouts.map(workout => [workout.id, samplesFromFeedAggregate(workout)]));
+  const samples = collectWorkoutCardSamples(workouts);
   return resolvePrCountsByWorkoutId(workouts, samples);
 }
 
@@ -1654,47 +1408,13 @@ export async function getUserWorkouts(
   if (ownLikesError) throw new Error(`Unable to load like status: ${ownLikesError.message}`);
   const likedWorkoutIds = new Set((ownLikes ?? []).map(row => row.workout_id));
 
-  const allSets = [...embeddedSets, ...remainingSets];
-  allSets.sort((a, b) => (a.exercise_id ?? '').localeCompare(b.exercise_id ?? '') || sortWorkoutFeedExerciseSets(a, b));
-
-  const aggregateByWorkout = aggregateWorkoutFeedSets(allSets);
-
-  const currentSetsByWorkoutId = new Map<string, PersonalRecordSetSample[]>();
-  for (const workout of rawWorkouts) {
-    currentSetsByWorkoutId.set(workout.id, samplesFromFeedAggregate(aggregateByWorkout.get(workout.id)));
+  const cards = composeWorkoutCards(rawWorkouts, [...embeddedSets, ...remainingSets], profileByUserId, likedWorkoutIds);
+  if (recordSummaries === null) {
+    return cards;
   }
 
-  const prCountByWorkoutId = recordSummaries === null ? null : await resolvePrCountsByWorkoutId(
-      rawWorkouts.map((workout) => ({
-        id: workout.id,
-        user_id: workout.user_id,
-        start_time: workout.start_time,
-      })),
-      currentSetsByWorkoutId, recordSummaries
-    );
-
-  return rawWorkouts.map((workout) => {
-    const aggregate = aggregateByWorkout.get(workout.id);
-
-    return {
-      id: workout.id,
-      user_id: workout.user_id,
-      name: workout.name,
-      notes: workout.notes,
-      start_time: workout.start_time,
-      end_time: workout.end_time,
-      profile: profileByUserId.get(workout.user_id) ?? null,
-      totalVolume: Math.round(aggregate?.totalVolume ?? 0),
-      totalSets: aggregate?.totalSets ?? 0,
-      workingSets: aggregate?.workingSets ?? 0,
-      prCount: prCountByWorkoutId === null ? null : prCountByWorkoutId.get(workout.id) ?? 0,
-      exerciseNames: aggregate?.exerciseNames ?? [],
-      exerciseGroups: aggregate?.exerciseGroups ?? [],
-      likes_count: extractRelationCount(workout.workout_likes),
-      comments_count: extractRelationCount(workout.workout_comments),
-      has_liked: likedWorkoutIds.has(workout.id),
-    };
-  });
+  const recordCounts = await resolvePrCountsByWorkoutId(cards, collectWorkoutCardSamples(cards), recordSummaries);
+  return cards.map(card => ({ ...card, prCount: recordCounts.get(card.id) ?? 0 }));
 }
 
 export async function getWorkoutFeed(page = 0, limit = 20): Promise<WorkoutFeedItem[]> {

@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { trainingColors as color } from '@/constants/trainingColors';
+import { Colors } from '@/constants/Colors';
 import { useWorkoutContext } from '@/context/WorkoutContext';
+
+const color = Colors.dark;
 
 function formatRestTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60]

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { ActivityIndicator, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { trainingColors } from '@/constants/trainingColors';
+import { Colors } from '@/constants/Colors';
 import { useWorkoutElapsedSeconds } from '@/context/WorkoutContext';
 
 type SessionExercise = {
@@ -23,7 +23,7 @@ type ActiveWorkoutHeaderProps = {
   restTimer?: ReactNode;
 };
 
-const color = trainingColors;
+const color = Colors.dark;
 const titleFont = Platform.select({
   android: 'sans-serif-condensed',
   web: '"Arial Narrow", "Segoe UI", system-ui, sans-serif',
@@ -203,8 +203,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: color.borderStrong,
-    backgroundColor: color.surfaceAlt,
+    borderColor: color.accentStrong,
+    backgroundColor: color.accentStrong,
   },
   finishText: {
     color: color.textPrimary,

@@ -6,7 +6,6 @@ import { supabase } from '@/services/supabase';
 import { EXERCISE_MUSCLE_LABELS, resolveExerciseMuscleKey, type ExerciseMuscleKey } from '@/constants/exerciseCatalog';
 import type { Tables } from '@/types/database';
 import { getLocalizedExerciseName, type ExerciseNameSource } from '@/utils/exerciseLocalization';
-import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
 
 export type ProgressMetric = 'duration' | 'volume' | 'reps' | 'weight' | 'e1rm';
 
@@ -55,7 +54,6 @@ export type WeeklyVolumeByMuscle = {
 };
 
 type WorkoutRef = Pick<Tables<'workouts'>, 'id' | 'start_time' | 'end_time' | 'user_id'>;
-type ExerciseRef = Pick<Tables<'exercises'>, 'id' | 'name' | 'name_en' | 'name_pt'>;
 type PersonalRecordExerciseRow = Pick<Tables<'exercises'>, 'id' | 'name' | 'name_en' | 'name_pt' | 'muscle_group' | 'muscle_en' | 'muscle_pt'> & {
   sets: { weight: number | null; workouts: Pick<WorkoutRef, 'start_time' | 'end_time'> | null }[];
 };
@@ -63,11 +61,6 @@ type WeeklyExerciseRef = Pick<
   Tables<'exercises'>,
   'name' | 'name_en' | 'name_pt' | 'muscle_group' | 'muscle_en' | 'muscle_pt'
 >;
-
-type RawSetWithWorkout = Pick<Tables<'sets'>, 'weight' | 'reps' | 'rir' | 'set_type' | 'exercise_id'> & {
-  workouts: WorkoutRef | WorkoutRef[] | null;
-  exercises?: ExerciseRef | ExerciseRef[] | null;
-};
 
 type RawWeeklySetWithWorkout = Pick<Tables<'sets'>, 'id'> & {
   is_completed?: boolean | null;
@@ -194,35 +187,6 @@ function getWeekStartKey(dateValue: Date): string {
   return utcDate.toISOString().slice(0, 10);
 }
 
-async function getExerciseSetRowsForUser(exerciseId: string, sinceDate?: string): Promise<RawSetWithWorkout[]> {
-  const user = await getSessionUserOrThrow();
-  const normalizedExerciseId = exerciseId.trim();
-
-  if (!normalizedExerciseId) {
-    throw new Error('Exercise id is required to load progress.');
-  }
-
-  const data = await loadAllRows(() => {
-    let query = supabase
-    .from('sets')
-    .select('id, exercise_id, weight, reps, rir, set_type, workouts!inner(id, start_time, end_time, user_id)')
-    .eq('exercise_id', normalizedExerciseId)
-    .eq('workouts.user_id', user.id)
-    .not('workouts.end_time', 'is', null);
-    if (sinceDate) query = query.gte('workouts.start_time', sinceDate);
-    return query;
-    },
-    'Unable to load exercise progress'
-  );
-
-  const rows = (data as RawSetWithWorkout[] | null) ?? [];
-
-  return rows.filter((row) => {
-    const workout = resolveEmbeddedObject(row.workouts);
-    return Boolean(workout?.end_time);
-  });
-}
-
 export async function getTrackedExercises(language: 'en' | 'pt' = 'en'): Promise<StatsExerciseOption[]> {
   const user = await getSessionUserOrThrow();
 
@@ -252,131 +216,6 @@ export async function getTrackedExercises(language: 'en' | 'pt' = 'en'): Promise
   return [...optionsById.values()].sort((a, b) =>
     getLocalizedExerciseName(a, language).localeCompare(getLocalizedExerciseName(b, language))
   );
-}
-
-export async function getExerciseProgress(
-  exerciseId: string,
-  metric: ProgressMetric = 'volume',
-  localeTag?: string,
-  options?: ExerciseProgressOptions
-): Promise<ExerciseProgressPoint[]> {
-  const rows = await getExerciseSetRowsForUser(exerciseId, options?.sinceDate);
-  return buildExerciseProgress(rows, metric, localeTag, options);
-}
-
-function buildExerciseProgress(
-  rows: RawSetWithWorkout[], metric: ProgressMetric, localeTag?: string, options?: ExerciseProgressOptions
-): ExerciseProgressPoint[] {
-  const sinceDate = options?.sinceDate?.trim() || null;
-
-  const byDay = new Map<
-    string,
-    {
-      volumeTotal: number;
-      repsTotal: number;
-      durationMinutes: number;
-      estimated1RMMax: number;
-      maxWeight: number;
-      maxWeightReps: number;
-      timestamp: number;
-      trackedWorkoutKeys: Set<string>;
-    }
-  >();
-
-  for (const row of rows) {
-    const workout = resolveEmbeddedObject(row.workouts);
-
-    if (!workout?.start_time) {
-      continue;
-    }
-
-    const dateKey = workout.start_time.slice(0, 10);
-
-    if (sinceDate && dateKey < sinceDate) {
-      continue;
-    }
-
-    const timestamp = new Date(dateKey).getTime();
-    const weight = toNonNegativeNumber(row.weight);
-    const reps = toNonNegativeNumber(row.reps);
-    const volume = weight * reps;
-    const setType = normalizeSetType(row.set_type);
-    const isWarmup = setType === 'warmup';
-    const estimated1RM = isWarmup ? 0 : estimateOneRepMax(weight, reps, row.rir);
-
-    const current = byDay.get(dateKey) ?? {
-      volumeTotal: 0,
-      repsTotal: 0,
-      durationMinutes: 0,
-      estimated1RMMax: 0,
-      maxWeight: 0,
-      maxWeightReps: 0,
-      timestamp,
-      trackedWorkoutKeys: new Set<string>(),
-    };
-
-    current.volumeTotal += volume;
-    current.repsTotal += reps;
-    current.estimated1RMMax = Math.max(current.estimated1RMMax, estimated1RM);
-
-    // Chart metrics ignore warm-ups so a heavy warm-up does not flatten the line.
-    if (
-      !isWarmup &&
-      (weight > current.maxWeight || (weight === current.maxWeight && reps > current.maxWeightReps))
-    ) {
-      current.maxWeight = weight;
-      current.maxWeightReps = reps;
-    }
-
-    const workoutKey = workout.id;
-
-    if (!current.trackedWorkoutKeys.has(workoutKey)) {
-      current.trackedWorkoutKeys.add(workoutKey);
-      current.durationMinutes += getWorkoutDurationMinutes(workout.start_time, workout.end_time);
-    }
-
-    byDay.set(dateKey, current);
-  }
-
-  return [...byDay.entries()]
-    .sort((a, b) => a[1].timestamp - b[1].timestamp)
-    .map(([date, aggregate]) => {
-      const volumeTotal = Math.round(aggregate.volumeTotal);
-      const repsTotal = Math.round(aggregate.repsTotal);
-      const durationMinutes = Math.round(aggregate.durationMinutes);
-      const estimated1RMMax = Number(aggregate.estimated1RMMax.toFixed(1));
-
-      const maxWeight = Number(aggregate.maxWeight.toFixed(1));
-      const maxWeightReps = Math.round(aggregate.maxWeightReps);
-
-      const value =
-        metric === 'duration'
-          ? durationMinutes
-          : metric === 'reps'
-            ? repsTotal
-            : metric === 'weight'
-              ? maxWeight
-              : metric === 'e1rm'
-                ? estimated1RMMax
-                : volumeTotal;
-
-      return {
-        date,
-        label: formatProgressLabel(date, localeTag),
-        value,
-        volumeTotal,
-        repsTotal,
-        durationMinutes,
-        estimated1RMMax,
-        maxWeight,
-        maxWeightReps,
-      };
-    });
-}
-
-export async function getExercisePersonalRecords(exerciseId: string): Promise<ExercisePersonalRecords> {
-  const rows = await getExerciseSetRowsForUser(exerciseId);
-  return buildExercisePersonalRecords(rows);
 }
 
 export async function getExerciseStats(
@@ -417,31 +256,6 @@ export async function getExerciseStats(
       bestDayVolume: allProgress.reduce((best, point) => Math.max(best, point.volumeTotal), 0),
       completedSetCount: summary.records.completedSetCount,
     },
-  };
-}
-
-function buildExercisePersonalRecords(rows: RawSetWithWorkout[]): ExercisePersonalRecords {
-  const progress = buildExerciseProgress(rows, 'volume');
-  let heaviestWeight = 0;
-  let bestEstimated1RM = 0;
-  let completedSetCount = 0;
-
-  for (const row of rows) {
-    const weight = toNonNegativeNumber(row.weight);
-    const reps = toNonNegativeNumber(row.reps);
-
-    heaviestWeight = Math.max(heaviestWeight, weight);
-    bestEstimated1RM = Math.max(bestEstimated1RM, estimateOneRepMax(weight, reps, row.rir));
-    completedSetCount += 1;
-  }
-
-  const bestDayVolume = progress.reduce((maxValue, point) => Math.max(maxValue, point.volumeTotal), 0);
-
-  return {
-    heaviestWeight: Number(heaviestWeight.toFixed(1)),
-    bestEstimated1RM: Number(bestEstimated1RM.toFixed(1)),
-    bestDayVolume,
-    completedSetCount,
   };
 }
 

@@ -1,20 +1,10 @@
+import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
+
 export type PersonalRecordSetSample = {
   exerciseId: string;
   weight: number | null;
   reps: number | null;
 };
-
-function estimateOneRepMax(weight: number | null, reps: number | null): number | null {
-  if (weight === null || reps === null) {
-    return null;
-  }
-
-  if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) {
-    return null;
-  }
-
-  return weight * (1 + reps / 30);
-}
 
 function groupByExercise(sets: PersonalRecordSetSample[]): Map<string, PersonalRecordSetSample[]> {
   const grouped = new Map<string, PersonalRecordSetSample[]>();
@@ -42,10 +32,7 @@ export const EMPTY_PERSONAL_BEST: PersonalBest = { bestWeight: 0, bestE1rm: 0 };
 
 /** The all-time numbers an exercise has to beat to count as a record. */
 export function summarizePersonalBest(sets: PersonalRecordSetSample[]): PersonalBest {
-  return {
-    bestWeight: bestWeightKg(sets),
-    bestE1rm: bestEstimatedOneRepMax(sets),
-  };
+  return sets.reduce(mergePersonalBest, EMPTY_PERSONAL_BEST);
 }
 
 /**
@@ -54,11 +41,10 @@ export function summarizePersonalBest(sets: PersonalRecordSetSample[]): Personal
  */
 export function isRecordSet(
   set: Pick<PersonalRecordSetSample, 'weight' | 'reps'>,
-  best: PersonalBest
+  best: PersonalBest,
+  hasHistory = best.bestWeight > 0 || best.bestE1rm > 0
 ): boolean {
-  // No history means no record: a first-ever performance is not a PR, matching
-  // findPersonalRecordExerciseIds.
-  if (best.bestWeight <= 0 && best.bestE1rm <= 0) {
+  if (!hasHistory) {
     return false;
   }
 
@@ -70,7 +56,7 @@ export function isRecordSet(
 
   const e1rm = estimateOneRepMax(set.weight, set.reps);
 
-  return e1rm != null && e1rm > best.bestE1rm && e1rm > 0;
+  return e1rm > best.bestE1rm && e1rm > 0;
 }
 
 /** Fold one more set into a best, so a later lighter set cannot re-claim it. */
@@ -79,7 +65,7 @@ export function mergePersonalBest(
   set: Pick<PersonalRecordSetSample, 'weight' | 'reps'>
 ): PersonalBest {
   const weight = set.weight ?? 0;
-  const e1rm = estimateOneRepMax(set.weight, set.reps) ?? 0;
+  const e1rm = estimateOneRepMax(set.weight, set.reps);
 
   return {
     bestWeight: Math.max(best.bestWeight, Number.isFinite(weight) ? weight : 0),
@@ -87,29 +73,35 @@ export function mergePersonalBest(
   };
 }
 
-function bestWeightKg(sets: PersonalRecordSetSample[]): number {
-  let max = 0;
+type WorkoutRecordBaseline = {
+  exercise_id: string;
+  has_history: boolean;
+  best_weight: number;
+  best_e1rm: number;
+};
 
-  for (const setItem of sets) {
-    if (setItem.weight != null && Number.isFinite(setItem.weight) && setItem.weight > max) {
-      max = setItem.weight;
+export function findWorkoutRecordSets<Sample extends PersonalRecordSetSample>(
+  sets: readonly Sample[],
+  baseline: readonly WorkoutRecordBaseline[]
+): Sample[] {
+  const bestByExerciseId = new Map(baseline.flatMap(row =>
+    row.has_history ? [[row.exercise_id, { bestWeight: row.best_weight, bestE1rm: row.best_e1rm }] as const] : []
+  ));
+  const records = new Map<string, Sample>();
+  for (const set of sets) {
+    const best = bestByExerciseId.get(set.exerciseId);
+    if (!best || !isRecordSet(set, best, true)) {
+      continue;
+    }
+
+    const strongest = records.get(set.exerciseId);
+    const weight = set.weight ?? 0;
+    const strongestWeight = strongest?.weight ?? 0;
+    if (!strongest || weight > strongestWeight || (weight === strongestWeight && (set.reps ?? 0) > (strongest.reps ?? 0))) {
+      records.set(set.exerciseId, set);
     }
   }
-
-  return max;
-}
-
-function bestEstimatedOneRepMax(sets: PersonalRecordSetSample[]): number {
-  let max = 0;
-
-  for (const setItem of sets) {
-    const estimated = estimateOneRepMax(setItem.weight, setItem.reps);
-    if (estimated != null && estimated > max) {
-      max = estimated;
-    }
-  }
-
-  return max;
+  return [...records.values()];
 }
 
 /**
@@ -132,18 +124,8 @@ export function findPersonalRecordExerciseIds(
       continue;
     }
 
-    const currentWeight = bestWeightKg(currentExerciseSets);
-    const previousWeight = bestWeightKg(previousExerciseSets);
-
-    if (currentWeight > previousWeight && currentWeight > 0) {
-      recordExerciseIds.push(exerciseId);
-      continue;
-    }
-
-    const currentE1rm = bestEstimatedOneRepMax(currentExerciseSets);
-    const previousE1rm = bestEstimatedOneRepMax(previousExerciseSets);
-
-    if (currentE1rm > previousE1rm && currentE1rm > 0) {
+    const previousBest = summarizePersonalBest(previousExerciseSets);
+    if (currentExerciseSets.some(set => isRecordSet(set, previousBest, true))) {
       recordExerciseIds.push(exerciseId);
     }
   }

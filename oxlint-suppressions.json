@@ -1203,7 +1203,7 @@
   },
   "app/src/services/sessionRepository.ts": {
     "curly": {
-      "count": 4
+      "count": 3
     },
     "eqeqeq": {
       "count": 6
@@ -1214,17 +1214,11 @@
     "no-console": {
       "count": 2
     },
-    "quality/no-array-filter-map": {
-      "count": 1
-    },
     "quality/no-known-value-widening": {
       "count": 1
     },
-    "typescript/no-import-type-side-effects": {
-      "count": 1
-    },
     "typescript/no-non-null-assertion": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -1339,7 +1333,7 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 15
+      "count": 12
     },
     "import/consistent-type-specifier-style": {
       "count": 3
@@ -1349,9 +1343,6 @@
     },
     "no-useless-assignment": {
       "count": 2
-    },
-    "quality/no-array-filter-map": {
-      "count": 1
     },
     "quality/no-chained-type-assertions": {
       "count": 1
@@ -1441,9 +1432,6 @@
     }
   },
   "app/src/utils/personalRecords.ts": {
-    "eqeqeq": {
-      "count": 3
-    },
     "no-console": {
       "count": 5
     }

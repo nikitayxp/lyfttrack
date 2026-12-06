@@ -872,7 +872,7 @@
       "count": 2
     },
     "import/consistent-type-specifier-style": {
-      "count": 7
+      "count": 6
     },
     "no-console": {
       "count": 2
@@ -889,19 +889,16 @@
   },
   "app/src/hooks/useActiveWorkoutState.ts": {
     "curly": {
-      "count": 16
+      "count": 9
     },
     "eqeqeq": {
-      "count": 3
-    },
-    "import/consistent-type-specifier-style": {
       "count": 3
     },
     "import/no-namespace": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "unicorn/prefer-at": {
       "count": 1
@@ -1108,11 +1105,8 @@
     }
   },
   "app/src/services/offlineSyncService.ts": {
-    "curly": {
-      "count": 9
-    },
     "no-console": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2

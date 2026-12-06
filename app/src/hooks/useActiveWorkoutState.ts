@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AppState, type AppStateStatus, Platform, Vibration } from 'react-native';
+import { Vibration } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import type { Tables } from '@/types/database';
 import {
@@ -9,18 +9,6 @@ import {
   toSafeInteger,
   toSafeNumber,
 } from '@/utils/inputValidation';
-import {
-  type DraftExercise,
-  type WorkoutDraft,
-  buildDraftId,
-  clearWorkoutDraft,
-  flushWorkoutDraftSave,
-  loadWorkoutDraft,
-  saveWorkoutDraftNow,
-  saveWorkoutDraftSync,
-  scheduleWorkoutDraftSave,
-  SCHEMA_VERSION,
-} from '@/services/offlineSyncService';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 
@@ -174,216 +162,9 @@ export function withHistoricalSetTypes(block: ActiveExercise, setTypes: (SetType
   };
 }
 
-// ---------- Draft hydration helpers ----------
-
-function exerciseToDraft(exercise: ActiveExercise): DraftExercise {
-  return {
-    id: exercise.id,
-    exerciseId: exercise.exercise.id,
-    exerciseName: exercise.exercise.name,
-    name_en: exercise.exercise.name_en,
-    name_pt: exercise.exercise.name_pt,
-    muscle_group: exercise.exercise.muscle_group ?? null,
-    equipment: exercise.exercise.equipment ?? null,
-    defaultRestSeconds: exercise.defaultRestSeconds,
-    notes: exercise.notes ?? null,
-    sets: exercise.sets.map((s) => ({
-      id: s.id,
-      set_number: s.set_number,
-      set_type: s.set_type ?? 'normal',
-      side: s.side ?? 'both',
-      weight: s.weight,
-      reps: s.reps,
-      rir: s.rir,
-      completed: s.completed,
-      weightInput: s.weightInput,
-      repsInput: s.repsInput,
-      rirInput: s.rirInput,
-    })),
-  };
-}
-
-function normalizeSide(value: unknown): SetSideOption {
-  return value === 'left' || value === 'right' ? value : 'both';
-}
-
-function draftToActiveExercise(draft: DraftExercise): ActiveExercise {
-  const exercise: ExerciseRow = {
-    id: draft.exerciseId,
-    name: draft.exerciseName,
-    name_en: draft.name_en ?? null,
-    name_pt: draft.name_pt ?? null,
-    muscle_group: draft.muscle_group,
-    muscle_en: null,
-    muscle_pt: null,
-    equipment: draft.equipment,
-    // Catalog metadata is not stored in the draft.
-    created_by: null,
-    is_custom: false,
-    description: null,
-    image_url: null,
-    aliases: [],
-    listed: true,
-  };
-
-  return {
-    id: draft.id,
-    exercise,
-    defaultRestSeconds: draft.defaultRestSeconds,
-    notes: draft.notes ?? null,
-    sets: draft.sets.map((s) => ({
-      id: s.id,
-      set_number: s.set_number,
-      set_type: s.set_type as SetTypeOption,
-      side: normalizeSide(s.side),
-      weight: s.weight,
-      reps: s.reps,
-      rir: s.rir,
-      completed: s.completed,
-      weightInput: s.weightInput,
-      repsInput: s.repsInput,
-      rirInput: s.rirInput,
-    })),
-  };
-}
-
-// ---------- Hook ----------
-
-interface UseActiveWorkoutStateProps {
-  onSetCompleted?: (restSeconds: number) => void;
-  /** Supabase user.id — required to scope the draft key per user */
-  userId?: string | null;
-  /** ISO string of when the workout started — used in draft + elapsed reconstruction */
-  startTime?: string;
-  sessionStartTime?: string;
-  workoutName?: string;
-  templateId?: string | null;
-}
-
-export type RecoveredDraftState = {
-  draft: WorkoutDraft;
-  exercises: ActiveExercise[];
-};
-
-export function useActiveWorkoutState({
-  onSetCompleted,
-  userId,
-  startTime,
-  sessionStartTime,
-  workoutName,
-  templateId,
-}: UseActiveWorkoutStateProps = {}) {
+export function useActiveWorkoutState({ onSetCompleted }: { onSetCompleted?: (restSeconds: number) => void } = {}) {
   const [activeExercises, setActiveExercises] = useState<ActiveExercise[]>([]);
   const activeExercisesRef = useRef<ActiveExercise[]>([]);
-  const completedDraftIdRef = useRef<string | null>(null);
-
-  // Draft state exposed to the consumer so they can restore it
-  const [recoveredDraft, setRecoveredDraft] = useState<RecoveredDraftState | null>(null);
-  /** True until the stored draft has been read, so callers can wait before seeding state. */
-  const [isDraftRecoveryPending, setIsDraftRecoveryPending] = useState(true);
-
-  useEffect(() => {
-    return () => {
-      if (userId) flushWorkoutDraftSave(userId);
-    };
-  }, [userId]);
-
-  // ── Draft auto-save: flush immediately on app-background ──────────────────
-
-  const buildCurrentDraft = useCallback((): WorkoutDraft | null => {
-    if (!userId || !startTime) return null;
-    const draftId = buildDraftId(userId, sessionStartTime ?? startTime);
-    if (completedDraftIdRef.current === draftId) return null;
-
-    return {
-      schemaVersion: SCHEMA_VERSION,
-      draftId,
-      userId,
-      workoutName,
-      startTime,
-      sessionStartTime: sessionStartTime ?? startTime,
-      templateId: templateId ?? null,
-      exercises: activeExercisesRef.current.map(exerciseToDraft),
-      savedAt: new Date().toISOString(),
-    };
-  }, [userId, startTime, sessionStartTime, workoutName, templateId]);
-
-  // Flush on app background
-  useEffect(() => {
-    const handleAppStateChange = (nextState: AppStateStatus) => {
-      if (nextState === 'background' || nextState === 'inactive') {
-        const draft = buildCurrentDraft();
-        if (draft) {
-          void saveWorkoutDraftNow(draft);
-        }
-      }
-    };
-
-    const subscription = AppState.addEventListener('change', handleAppStateChange);
-    return () => subscription.remove();
-  }, [buildCurrentDraft]);
-
-  // Flush on browser refresh / tab close. AppState never reports 'background'
-  // for an unload, and AsyncStorage's promise would not settle in time anyway,
-  // so this writes synchronously to localStorage.
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
-
-    const flush = () => {
-      const draft = buildCurrentDraft();
-      if (draft && draft.exercises.length > 0) {
-        saveWorkoutDraftSync(draft);
-      }
-    };
-
-    const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        flush();
-      }
-    };
-
-    window.addEventListener('beforeunload', flush);
-    // Safari/iOS often skips beforeunload; pagehide + visibilitychange cover it.
-    window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      window.removeEventListener('beforeunload', flush);
-      window.removeEventListener('pagehide', flush);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [buildCurrentDraft]);
-
-  // ── Draft recovery on mount ───────────────────────────────────────────────
-
-  useEffect(() => {
-    if (!userId) return;
-
-    let cancelled = false;
-
-    const tryRecover = async () => {
-      try {
-        const draft = await loadWorkoutDraft(userId);
-
-        if (cancelled || !draft || draft.exercises.length === 0) return;
-
-        const exercises = draft.exercises.map(draftToActiveExercise);
-        setRecoveredDraft({ draft, exercises });
-      } finally {
-        if (!cancelled) {
-          setIsDraftRecoveryPending(false);
-        }
-      }
-    };
-
-    void tryRecover();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]); // Only run on mount — userId won't change during a session
-
-  // ── Core state management ────────────────────────────────────────────────
 
   const setActiveExercisesWithRef = useCallback((nextValue: ActiveExercisesUpdater) => {
     setActiveExercises((currentValue) => {
@@ -397,16 +178,6 @@ export function useActiveWorkoutState({
   useEffect(() => {
     activeExercisesRef.current = activeExercises;
   }, [activeExercises]);
-
-  // Schedule a debounced draft save whenever exercises change
-  useEffect(() => {
-    if (!userId || !startTime) return;
-
-    const draft = buildCurrentDraft();
-    if (draft) {
-      scheduleWorkoutDraftSave(draft);
-    }
-  }, [activeExercises, buildCurrentDraft, userId, startTime]);
 
   // ── Helpers ───────────────────────────────────────────────────────────────
 
@@ -608,33 +379,6 @@ export function useActiveWorkoutState({
     setActiveExercisesWithRef([]);
   }, [setActiveExercisesWithRef]);
 
-  /** Call after successfully saving to Supabase to remove the draft */
-  const clearDraft = useCallback(async () => {
-    // Blocks stay mounted for the completion summary. A queued state update or
-    // background/unload flush must not resurrect this completed session.
-    if (userId && startTime) {
-      completedDraftIdRef.current = buildDraftId(userId, sessionStartTime ?? startTime);
-    }
-    setRecoveredDraft(null);
-    if (userId) {
-      await clearWorkoutDraft(userId);
-    }
-  }, [userId, startTime, sessionStartTime]);
-
-  /** Accept a recovered draft — replaces current exercises with draft state */
-  const acceptRecoveredDraft = useCallback((recovered: RecoveredDraftState) => {
-    setActiveExercisesWithRef(recovered.exercises);
-    setRecoveredDraft(null);
-  }, [setActiveExercisesWithRef]);
-
-  /** Discard a recovered draft — clears it from storage */
-  const discardRecoveredDraft = useCallback(async () => {
-    setRecoveredDraft(null);
-    if (userId) {
-      await clearWorkoutDraft(userId);
-    }
-  }, [userId]);
-
   return {
     activeExercises,
     activeExercisesRef,
@@ -648,10 +392,5 @@ export function useActiveWorkoutState({
     removeSet,
     addExercise,
     clearExercises,
-    recoveredDraft,
-    isDraftRecoveryPending,
-    clearDraft,
-    acceptRecoveredDraft,
-    discardRecoveredDraft,
   };
 }

@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
@@ -14,13 +14,11 @@ const exercise = '30000000-0000-0000-0000-000000000001';
 const migration = path.resolve(__dirname, '../../supabase/migrations/20261017110000_atomic_workout_edit.sql');
 
 test('workout edits are atomic and retain ownership checks in PostgreSQL', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon;
     create schema auth;
-    create function auth.uid() returns uuid language sql stable as
-      $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon;
     grant execute on function auth.uid() to authenticated, anon;
     create table public.workouts (id uuid primary key, user_id uuid not null, name text not null, notes text);

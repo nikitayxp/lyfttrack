@@ -1,7 +1,6 @@
+const { createTestDatabase, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const { PGlite } = require('@electric-sql/pglite');
 const loadSource = require('./load-source.cjs');
 
 const owner = '00000000-0000-0000-0000-000000000001';
@@ -12,8 +11,7 @@ const uuid = n => `20000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 async function setup(t) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
     create function auth.uid() returns uuid language sql stable as $$ select current_setting('test.user_id',true)::uuid $$;
@@ -53,7 +51,7 @@ async function setup(t) {
     insert into sets select ('30000000-0000-0000-0000-' || lpad(i::text,12,'0'))::uuid, '${uuid(1)}', '${exercise}', 0.1, 3, i, 2, 'normal' from generate_series(1,1250) i;
     insert into sets values('${uuid(99999)}','${uuid(1)}','${exercise}',90000,100,1,10,'normal');
   `);
-  await db.exec(fs.readFileSync('supabase/migrations/20261026221000_batched_read_models.sql', 'utf8'));
+  await db.exec(readMigration('20261026221000_batched_read_models.sql'));
   await db.exec(`set role authenticated; set test.user_id='${owner}'; set timezone='Pacific/Honolulu';`);
   let currentUser = owner;
   const calls = [];

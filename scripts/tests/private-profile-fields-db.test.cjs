@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const hidden = '00000000-0000-0000-0000-000000000001';
 const friend = '00000000-0000-0000-0000-000000000002';
@@ -15,11 +15,11 @@ async function applyMigrations(db) {
   await db.exec(fs.readFileSync(followUp, 'utf8'));
 }
 
-async function createDb() {
-  const db = await PGlite.create();
+async function createDb(t) {
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
     create table public.profiles(
       id uuid primary key, username text, avatar_url text, full_name text, bio text,
@@ -67,16 +67,14 @@ async function as(db, userId, work) {
 }
 
 test('before the migration anyone signed in reads the height and bio of a private profile', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   const row = await as(db, stranger, () => db.query('select bio, height_cm from profiles where id = $1', [hidden]));
   assert.equal(row.rows[0].bio, 'private bio');
   assert.equal(Number(row.rows[0].height_cm), 181);
 });
 
 test('private fields are only readable by the people allowed to see them', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await applyMigrations(db);
   await assert.doesNotReject(applyMigrations(db), 'the migrations must be safe to apply again');
 
@@ -113,8 +111,7 @@ test('private fields are only readable by the people allowed to see them', async
 });
 
 test('cards hide names from strangers and never match a hidden name in search', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await applyMigrations(db);
   await as(db, stranger, async () => {
     const card = (await db.query('select * from profile_cards where id=$1', [hidden])).rows[0];
@@ -144,8 +141,7 @@ test('cards hide names from strangers and never match a hidden name in search', 
 });
 
 test('previous column grants and PUBLIC privileges cannot preserve sensitive-field access', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await db.exec('grant select(full_name,bio,height_cm) on profiles to authenticated; grant select on profiles to public');
   await applyMigrations(db);
   await as(db, stranger, async () => {
@@ -158,8 +154,7 @@ test('previous column grants and PUBLIC privileges cannot preserve sensitive-fie
 });
 
 test('the additive rollout keeps legacy reads working until the explicit permission cutover', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   const original = (await db.query('select * from profiles order by id')).rows;
   const viewsSql = fs.readFileSync(path.resolve(__dirname, '../../supabase/rollouts/profile_read_views.sql'), 'utf8');
   await db.exec(viewsSql);
@@ -182,8 +177,7 @@ test('the additive rollout keeps legacy reads working until the explicit permiss
 });
 
 test('bootstrap uses plain INSERT because ON CONFLICT UPDATE requires revoked SELECT privileges', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await applyMigrations(db);
   const newcomer = '00000000-0000-0000-0000-000000000004';
   await as(db, newcomer, async () => {

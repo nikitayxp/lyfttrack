@@ -1,18 +1,17 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 test('custom exercises stay private unless they are already in a visible workout', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   const owner = '00000000-0000-0000-0000-000000000001';
   const other = '00000000-0000-0000-0000-000000000002';
   const stranger = '00000000-0000-0000-0000-000000000003';
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated,anon;
     create function public.can_view_user_content(target_user_id uuid) returns boolean language sql stable as $$
       select target_user_id = nullif(current_setting('test.user_id', true), '')::uuid

@@ -1,10 +1,12 @@
-const assert=require('node:assert/strict');const {test}=require('node:test');const fs=require('node:fs');const {PGlite}=require('@electric-sql/pglite');
-const policies=require('./fixtures/rls-before-read-optimization.json');
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const fs=require('node:fs');const policies=require('./fixtures/rls-before-read-optimization.json');
 const ids=Array.from({length:5},(_,i)=>`00000000-0000-0000-0000-${String(i+1).padStart(12,'0')}`);
 test('RLS optimization preserves all public policies and visibility permissions',async t=>{
- const db=await PGlite.create();t.after(()=>db.close());
+ const db = await createTestDatabase(t);
  await db.exec(`create role authenticated;create role anon;create schema auth;create table auth.users(id uuid primary key);
- create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+ ${testAuthUidSql}
  grant usage on schema auth to authenticated;grant execute on function auth.uid() to authenticated;
  create table profiles(id uuid primary key,visibility text default 'friends',username text,avatar_url text,updated_at timestamptz,full_name text,bio text,height_cm numeric);
  create table friends(id uuid primary key,user_low_id uuid,user_high_id uuid);
@@ -36,7 +38,7 @@ test('RLS optimization preserves all public policies and visibility permissions'
  update workout_comments set user_id='${ids[3]}',content='Public workout comment' where id='${ids[2]}';
  grant select,insert,update,delete on all tables in schema public to authenticated;
  `);
- const migration=fs.readFileSync('supabase/migrations/20260727090000_public_profile_visibility.sql','utf8');
+ const migration=readMigration('20260727090000_public_profile_visibility.sql');
  const start=migration.indexOf('create or replace function public.can_view_user_content');const end=migration.indexOf('grant execute on function public.can_view_user_content(uuid) to authenticated;',start)+'grant execute on function public.can_view_user_content(uuid) to authenticated;'.length;
  await db.exec(migration.slice(start,end));
  for(const p of policies){await db.exec(`alter table public.${p.tablename} enable row level security; create policy ${p.policyname} on public.${p.tablename} for ${p.cmd} to ${p.roles.join(',')} ${p.qual?'using ('+p.qual+')':''} ${p.with_check?'with check ('+p.with_check+')':''}`);}
@@ -56,9 +58,9 @@ test('RLS optimization preserves all public policies and visibility permissions'
  }
  const tables=[...new Set(policies.map(p=>p.tablename))];
  async function capture(){const result=[];await db.exec('set role authenticated');for(const actor of [...ids.slice(0,4),'']){await db.query(`select set_config('test.user_id',$1,false)`,[actor]);for(const table of tables){result.push({actor,table,rows:(await db.query(`select id from public.${table} order by id`)).rows});}for(const target of [...ids.slice(0,4),null])result.push({actor,target,value:(await db.query('select public.can_view_user_content($1::uuid) value',[target])).rows[0].value});}await db.exec('reset role');return result;}
- await db.exec(fs.readFileSync('supabase/migrations/20261026221000_batched_read_models.sql','utf8'));
+ await db.exec(readMigration('20261026221000_batched_read_models.sql'));
  const before=await capture();
- await db.exec(fs.readFileSync('supabase/migrations/20261026222000_rls_initplans.sql','utf8'));
+ await db.exec(readMigration('20261026222000_rls_initplans.sql'));
  assert.deepEqual(await capture(),before);
  const after=(await db.query("select policyname,qual,with_check from pg_policies where schemaname='public' order by policyname")).rows;
  for(const table of ['sets','workout_exercises','routine_exercises','template_exercises']){
@@ -70,7 +72,7 @@ test('RLS optimization preserves all public policies and visibility permissions'
  for(const operation of ['insert','update']){
    assert.match(after.find(policy=>policy.policyname==='sets_'+operation+'_owner_only').with_check,/we\.workout_id = sets\.workout_id/,'optimization removed set/block workout linkage');
  }
- await db.exec(fs.readFileSync('supabase/migrations/20261026222000_rls_initplans.sql','utf8'));
+ await db.exec(readMigration('20261026222000_rls_initplans.sql'));
  assert.deepEqual((await db.query("select policyname,qual,with_check from pg_policies where schemaname='public' order by policyname")).rows,after,'reapplication must not keep nesting scalar subqueries');
  assert.equal(after.length,policies.length);
  for(const p of policies){const q=after.find(q=>q.policyname===p.policyname);assert.equal(Boolean(q.qual),Boolean(p.qual));assert.equal(Boolean(q.with_check),Boolean(p.with_check));}
@@ -89,7 +91,7 @@ test('RLS optimization preserves all public policies and visibility permissions'
  await db.exec(`reset role; alter policy exercises_update_own_custom on public.exercises
    using (is_custom=true and created_by=(select auth.uid()))
    with check (is_custom=true and created_by=(select auth.uid()));`);
- await db.exec(fs.readFileSync('supabase/migrations/20261026222000_rls_initplans.sql','utf8'));
+ await db.exec(readMigration('20261026222000_rls_initplans.sql'));
  const customPolicy=(await db.query("select qual,with_check from pg_policies where schemaname='public' and policyname='exercises_update_own_custom'")).rows[0];
  assert.match(customPolicy.qual,/is_custom = true/);
  assert.match(customPolicy.with_check,/is_custom = true/);

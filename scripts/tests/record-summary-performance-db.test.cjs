@@ -1,9 +1,9 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
-const { PGlite } = require('@electric-sql/pglite');
 
-const original = fs.readFileSync('supabase/migrations/20261026221000_batched_read_models.sql', 'utf8').split('$$;')[0] + '$$;';
+const original = readMigration('20261026221000_batched_read_models.sql').split('$$;')[0] + '$$;';
 const migration = 'supabase/migrations/20261107132414_record_summary_history_aggregation.sql';
 const candidate = fs.existsSync(migration) ? fs.readFileSync(migration, 'utf8') : original;
 const owner = '00000000-0000-0000-0000-000000000001';
@@ -12,11 +12,10 @@ const body = sql => sql.split('$$')[1];
 const sorted = rows => rows.sort((a,b) => (a.workout_id + a.exercise_id).localeCompare(b.workout_id + b.exercise_id));
 
 async function setup(t) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated;
     create table workouts(id uuid primary key,user_id uuid,start_time timestamptz,end_time timestamptz);
     create table sets(id uuid primary key default gen_random_uuid(),workout_id uuid,exercise_id uuid,weight numeric,reps integer);

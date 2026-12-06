@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { PGlite } = require('@electric-sql/pglite');
 
 const author = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
@@ -11,14 +11,11 @@ const read = name => fs.readFileSync(path.join(migrationRoot, name), 'utf8');
 const rateError = /Spam detected: Please wait 5 seconds between comments\./;
 
 async function createDb(t, { recentComment = false } = {}) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id', true), '')::uuid
-    $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated;
     create table public.profiles(id uuid primary key);
     insert into public.profiles values ('${author}'), ('${other}');

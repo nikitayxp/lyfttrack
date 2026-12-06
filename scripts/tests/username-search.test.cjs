@@ -1,12 +1,11 @@
+const { createTestDatabase } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const { createClient } = require('@supabase/supabase-js');
-const { PGlite } = require('@electric-sql/pglite');
 const createSourceLoader = require('./load-source.cjs');
 
 async function setup(t) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec('create table candidates(id text,username text,full_name text,avatar_url text)');
   for(const [id,username,name] of [
     ['literal-underscore','test_athlete',null],

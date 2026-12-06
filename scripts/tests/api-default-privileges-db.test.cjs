@@ -1,14 +1,13 @@
+const { createTestDatabase } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { PGlite } = require('@electric-sql/pglite');
 
 const migration = path.join(__dirname, '../../supabase/migrations/20261115225000_explicit_api_defaults.sql');
 
 async function createDb(t) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role anon; create role authenticated; create role service_role;
     grant usage on schema public to anon, authenticated, service_role;

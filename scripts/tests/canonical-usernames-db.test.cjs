@@ -1,21 +1,18 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
-const migration = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261115233000_canonical_profile_usernames.sql'), 'utf8');
-const previous = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261019142000_username_availability_contract.sql'), 'utf8');
+const migration = readMigration('20261115233000_canonical_profile_usernames.sql');
+const previous = readMigration('20261019142000_username_availability_contract.sql');
 const owner = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
 
 async function fixture(t, apply = true) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec([
     'create role anon; create role authenticated; create role service_role; create role unrelated;',
     'create schema auth;',
-    "create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;",
+    testAuthUidSql,
     'grant usage on schema auth to authenticated;',
     'create table public.profiles(id uuid primary key, username text unique, bio text);',
     'alter table public.profiles enable row level security;',

@@ -1,8 +1,8 @@
+const { createTestDatabase } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { PGlite } = require('@electric-sql/pglite');
 
 const root = path.resolve(__dirname, '../..');
 const readMigration = name => fs.readFileSync(path.join(root, 'supabase/migrations', name), 'utf8');
@@ -12,8 +12,7 @@ const C = '00000000-0000-0000-0000-000000000003';
 const requestId = '00000000-0000-0000-0000-000000000101';
 
 test('friendship authorization on PostgreSQL', async t => {
-  const db = new PGlite();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated;
     create role anon;

@@ -1,35 +1,41 @@
-import { getCompletedExerciseNames, normalizeSetTypeOption } from '@/hooks/useActiveWorkoutState';
 import type { ActiveExercise } from '@/hooks/useActiveWorkoutState';
-import { calculateWorkoutVolume } from '@/services/workoutService';
+import { calculateSetVolume, normalizeWorkoutSetNumbers, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
 import type { WorkoutSetProgressDraft } from '@/services/workoutSession.types';
-import { INPUT_LIMITS, toSafeInteger, toSafeNumber } from '@/utils/inputValidation';
+import { normalizeSetType } from '@/services/workoutSession.types';
+import { dedupeExerciseNames } from '@/utils/exerciseLocalization';
+import type { ExerciseNameSource } from '@/utils/exerciseLocalization';
+
+export type SummaryExercise = ExerciseNameSource & { exerciseId: string };
 
 function buildWorkoutSetDrafts(exercises: ActiveExercise[]): WorkoutSetProgressDraft[] {
   return exercises.flatMap((exercise) =>
     exercise.sets.map((setItem) => ({
       exerciseId: exercise.exercise.id,
-      setNumber: toSafeInteger(setItem.set_number, {
-        min: 1,
-        max: INPUT_LIMITS.setNumberMax,
-      }),
-      weight: toSafeNumber(setItem.weight, {
-        min: 0,
-        max: INPUT_LIMITS.weightMax,
-        decimals: 2,
-      }),
-      reps: toSafeInteger(setItem.reps, {
-        min: 0,
-        max: INPUT_LIMITS.repsMax,
-      }),
-      rir: toSafeInteger(setItem.rir, {
-        min: 0,
-        max: INPUT_LIMITS.rirMax,
+      ...normalizeWorkoutSetNumbers({
+        setNumber: setItem.set_number,
+        weight: setItem.weight,
+        reps: setItem.reps,
+        rir: setItem.rir,
       }),
       completed: setItem.completed,
-      setType: normalizeSetTypeOption(setItem.set_type),
+      setType: normalizeSetType(setItem.set_type),
       side: setItem.side ?? 'both',
     }))
   );
+}
+
+function getCompletedExerciseNames(exercises: ActiveExercise[]): SummaryExercise[] {
+  const names: SummaryExercise[] = [];
+  for (const { exercise, sets } of exercises) {
+    if (!sets.some(set => set.completed)) {
+      continue;
+    }
+    const name = exercise.name.trim();
+    if (name.length > 0) {
+      names.push({ exerciseId: exercise.id, name, name_en: exercise.name_en, name_pt: exercise.name_pt });
+    }
+  }
+  return dedupeExerciseNames(names);
 }
 
 function buildExerciseNotesMap(exercises: ActiveExercise[]) {
@@ -55,10 +61,11 @@ export function prepareWorkoutFinish(exercises: ActiveExercise[]) {
   }));
   const setDrafts = buildWorkoutSetDrafts(snapshot);
 
+  const completedSets = toCompletedSetDrafts(setDrafts);
   return {
     setDrafts,
-    setCount: setDrafts.filter((draft) => draft.completed === true).length,
-    totalVolume: calculateWorkoutVolume(setDrafts),
+    setCount: completedSets.length,
+    totalVolume: calculateSetVolume(completedSets),
     exerciseNames: getCompletedExerciseNames(snapshot),
     notesByExerciseId: buildExerciseNotesMap(snapshot),
   };

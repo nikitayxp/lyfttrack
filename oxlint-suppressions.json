@@ -562,7 +562,7 @@
       "count": 9
     },
     "import/consistent-type-specifier-style": {
-      "count": 13
+      "count": 12
     },
     "no-console": {
       "count": 2
@@ -904,21 +904,15 @@
   },
   "app/src/hooks/useActiveWorkoutState.ts": {
     "curly": {
-      "count": 19
+      "count": 16
     },
     "eqeqeq": {
       "count": 3
     },
     "import/consistent-type-specifier-style": {
-      "count": 4
+      "count": 3
     },
     "import/no-namespace": {
-      "count": 1
-    },
-    "quality/no-array-filter-map": {
-      "count": 2
-    },
-    "typescript/no-unnecessary-type-assertion": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
@@ -1357,7 +1351,7 @@
       "count": 2
     },
     "quality/no-array-filter-map": {
-      "count": 2
+      "count": 1
     },
     "quality/no-chained-type-assertions": {
       "count": 1

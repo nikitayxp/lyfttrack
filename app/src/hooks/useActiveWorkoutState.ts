@@ -21,10 +21,8 @@ import {
   scheduleWorkoutDraftSave,
   SCHEMA_VERSION,
 } from '@/services/offlineSyncService';
-import { dedupeExerciseNames, type ExerciseNameSource } from '@/utils/exerciseLocalization';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
-export type SummaryExercise = ExerciseNameSource & { exerciseId: string };
 
 export type ExerciseRow = Tables<'exercises'>;
 export type SetRow = Tables<'sets'>;
@@ -70,17 +68,6 @@ function parseOptionalReps(value: string): number | null {
 
 function parseOptionalRir(value: string): number | null {
   return toSafeInteger(value, { min: 0, max: INPUT_LIMITS.rirMax });
-}
-
-export function normalizeSetTypeOption(current: SetRow['set_type']): SetTypeOption {
-  if (!current) return 'normal';
-  const normalized = current.toLowerCase();
-  if (normalized === 'working') return 'normal';
-  if (normalized === 'dropset') return 'drop';
-  if (normalized === 'warmup' || normalized === 'normal' || normalized === 'drop' || normalized === 'failure') {
-    return normalized as SetTypeOption;
-  }
-  return 'normal';
 }
 
 export function createSet(
@@ -185,22 +172,6 @@ export function withHistoricalSetTypes(block: ActiveExercise, setTypes: (SetType
       return { ...set, id: block.sets[index]?.id ?? set.id };
     }),
   };
-}
-
-export function getCompletedExerciseNames(exercises: ActiveExercise[]): SummaryExercise[] {
-  const names = exercises
-    .filter((exercise) => exercise.sets.some((setItem) => setItem.completed))
-    .map((exercise) => ({
-      // Carried so the summary can match an exercise against the ids that set
-      // a record; names alone cannot be matched reliably.
-      exerciseId: exercise.exercise.id,
-      name: exercise.exercise.name.trim(),
-      name_en: exercise.exercise.name_en,
-      name_pt: exercise.exercise.name_pt,
-    }))
-    .filter((exercise) => exercise.name.length > 0);
-
-  return dedupeExerciseNames(names);
 }
 
 // ---------- Draft hydration helpers ----------

@@ -1,3 +1,4 @@
+import { buildSetInsertRow, calculateSetVolume, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
 import { getWorkoutRecordSummaries } from '@/services/workoutReadModels';
 import { invalidateWorkoutDataCache } from '@/services/dataCache';
 import { supabase } from '@/services/supabase';
@@ -9,10 +10,7 @@ import {
   normalizeIsoTimestamp,
   normalizeOptionalId,
   normalizeExerciseIdList,
-  buildSetInsertRow,
   calculateDurationSeconds,
-  toCompletedSetDrafts,
-  calculateWorkoutVolume,
   normalizeWriteText
 } from './workoutService';
 import {
@@ -114,7 +112,7 @@ export async function finishWorkout(input: FinishWorkoutInput): Promise<FinishWo
     insertedSetCount: saveResult.insertedSetCount,
     completedSetCount: completedSetDrafts.length,
     completedWorkingSetCount: completedSetDrafts.filter((draft) => draft.setType !== 'warmup').length,
-    totalVolume: calculateWorkoutVolume(input.setDrafts),
+    totalVolume: calculateSetVolume(completedSetDrafts),
     durationSeconds: calculateDurationSeconds(saveResult.startTime, saveResult.endTime),
     startTime: saveResult.startTime,
     endTime: saveResult.endTime,

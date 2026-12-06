@@ -21,7 +21,6 @@ test('athlete search can retry the same query after a read timeout', async t => 
     'react-i18next': { useTranslation: () => ({ t: translate }) },
     'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
     '@/context/WorkoutContext': { useWorkoutContext: () => ({ hasActiveWorkout: false }) },
-    '@/constants/tabBar': { getTabBarHeight: () => 0 },
     '@/components/common/BackButton': { BackButton: () => null },
     '@/context/ToastContext': { useAppToast: () => ({}) },
     '@/services/socialService': {

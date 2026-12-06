@@ -9,7 +9,6 @@ import {
   Image,
   RefreshControl,
   FlatList,
-  Platform,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,8 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BackButton } from '@/components/common/BackButton';
 import { goBack } from '@/utils/navigation';
-import { useWorkoutContext } from '@/context/WorkoutContext';
-import { getTabBarHeight, MINIMIZED_WORKOUT_BAR_HEIGHT, MINIMIZED_WORKOUT_BAR_GAP } from '@/constants/tabBar';
+import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 import { useAthleteHistory } from '@/hooks/useAthleteHistory';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
@@ -114,11 +112,7 @@ export default function PublicProfileScreen() {
     loadMore,
   } = useAthleteHistory(profileId, { periodKey: historyPeriodKey, search: historySearch });
   const insets = useSafeAreaInsets();
-  const { hasActiveWorkout } = useWorkoutContext();
-  const bottomPadding =
-    getTabBarHeight(Platform.OS === 'web', insets.bottom) +
-    24 +
-    (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
+  const bottomPadding = 24 + useBottomNavigationInset(insets.bottom);
   const { optimisticLikeState, handleToggleLike } = useWorkoutLikes(
     error => showAlert(showToast, t('publicProfile.likeUpdateError'), getErrorMessage(error), 'error'),
     profileId,

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Animated, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BarChart } from '@/components/common/WorkoutCharts';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,8 +13,7 @@ import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { BackButton } from '@/components/common/BackButton';
 import { getBarChartLayout } from '@/utils/barChartLayout';
-import { useWorkoutContext } from '@/context/WorkoutContext';
-import { getTabBarHeight, MINIMIZED_WORKOUT_BAR_GAP, MINIMIZED_WORKOUT_BAR_HEIGHT } from '@/constants/tabBar';
+import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 
 const palette = Colors.dark;
 const SCREEN_BG = palette.bgPrimary;
@@ -69,10 +68,7 @@ function metricValueOf(point: WeeklyDashboardPoint, metric: WeeklyDashboardMetri
 
 export default function StatsScreen() {
   const { t, i18n } = useTranslation();
-  const { hasActiveWorkout } = useWorkoutContext();
-  const bottomPadding = 34
-    + (Platform.OS === 'web' ? getTabBarHeight(true, 0) : 0)
-    + (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
+  const bottomPadding = 34 + useBottomNavigationInset();
   const localeTag = i18n.language;
 
   const [dashboardMetric, setDashboardMetric] = useState<WeeklyDashboardMetric>('volume');

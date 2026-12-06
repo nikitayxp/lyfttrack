@@ -65,7 +65,7 @@ async function setup(t, platform, active, screen = 'settings') {
 }
 
 for (const route of ['settings', 'edit', 'stats']) {
-  for (const [platform, active] of [['web', false], ['web', true], ['ios', true], ['ios', false]]) {
+  for (const [platform, active] of [['web', false], ['web', true], ['ios', true], ['ios', false], ['android', true], ['android', false]]) {
     test(`${route} content clears bottom navigation on ${platform}, workout active=${active}`, async t => {
       const screen = await setup(t, platform, active, route);
       assert.ok(screen.padding >= screen.requiredPadding, `${screen.padding}px padding cannot clear ${screen.requiredPadding}px of bottom space`);
@@ -82,3 +82,15 @@ for (const route of ['settings', 'edit', 'stats']) {
     assert.equal(screen.padding, idlePadding);
   });
 }
+
+
+test('bottom navigation reserves only the bars that overlap the current content', () => {
+  const { getBottomNavigationInset } = createSourceLoader()('app/src/constants/tabBar.ts');
+  assert.equal(getBottomNavigationInset(true,false),56);
+  assert.equal(getBottomNavigationInset(true,true,34),130);
+  assert.equal(getBottomNavigationInset(false,false),0);
+  assert.equal(getBottomNavigationInset(false,true),74);
+  assert.equal(getBottomNavigationInset(false,false,34),90);
+  assert.equal(getBottomNavigationInset(false,true,34),164);
+  assert.equal(getBottomNavigationInset(false,false,-5),56);
+});

@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   ScrollView,
   StyleSheet,
   Text,
@@ -18,8 +17,7 @@ import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { BackButton } from '@/components/common/BackButton';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
-import { useWorkoutContext } from '@/context/WorkoutContext';
-import { getTabBarHeight, MINIMIZED_WORKOUT_BAR_GAP, MINIMIZED_WORKOUT_BAR_HEIGHT } from '@/constants/tabBar';
+import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 import type { AppLanguage } from '@/i18n/resources';
 import { subscribeAuthSession } from '@/services/authSessionStore';
 import { supabase } from '@/services/supabase';
@@ -68,10 +66,7 @@ export default function ProfileSettingsScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
   const { language, setLanguage, countWorkingSetsOnly, setCountWorkingSetsOnly } = usePreferences();
-  const { hasActiveWorkout } = useWorkoutContext();
-  const bottomPadding = 28
-    + (Platform.OS === 'web' ? getTabBarHeight(true, 0) : 0)
-    + (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
+  const bottomPadding = 28 + useBottomNavigationInset();
   const [visibility, setVisibility] = useState<'public' | 'friends' | 'private'>('public');
   const [isUpdatingPrivacy, setIsUpdatingPrivacy] = useState(false);
   const [isLoadingProfile, setIsLoadingProfile] = useState(true);

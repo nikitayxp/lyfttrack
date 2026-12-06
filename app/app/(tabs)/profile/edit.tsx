@@ -28,8 +28,7 @@ import {
 import { BackButton } from '@/components/common/BackButton';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { useAppToast } from '@/context/ToastContext';
-import { useWorkoutContext } from '@/context/WorkoutContext';
-import { getTabBarHeight, MINIMIZED_WORKOUT_BAR_GAP, MINIMIZED_WORKOUT_BAR_HEIGHT } from '@/constants/tabBar';
+import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 import { getEmailChangeRedirectTo, getPasswordResetRedirectTo, supabase } from '@/services/supabase';
 import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import { USERNAME_MAX_LENGTH, isValidUsername, normalizeUsername, sanitizeUsernameInput } from '@/utils/username';
@@ -66,10 +65,7 @@ function initialsFromName(value: string): string {
 export default function EditProfileScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
-  const { hasActiveWorkout } = useWorkoutContext();
-  const bottomPadding = 28
-    + (Platform.OS === 'web' ? getTabBarHeight(true, 0) : 0)
-    + (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
+  const bottomPadding = 28 + useBottomNavigationInset();
   const [usernameInput, setUsernameInput] = useState('');
   const [fullNameInput, setFullNameInput] = useState('');
   const [bioInput, setBioInput] = useState('');

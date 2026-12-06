@@ -570,9 +570,6 @@
     "quality/no-known-value-widening": {
       "count": 1
     },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
-    },
     "react/set-state-in-effect": {
       "count": 3
     },

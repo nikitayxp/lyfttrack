@@ -24,10 +24,7 @@ import {
   EXERCISE_MUSCLE_TRANSLATION_KEY,
   type ExerciseEquipmentKey,
   type ExerciseMuscleKey,
-  getExerciseMuscleTranslationKey,
   getEquipmentTranslationKey,
-  normalizeEquipmentKey,
-  resolveExerciseMuscleKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
@@ -47,17 +44,15 @@ import { EmptyState } from '@/components/common/EmptyState';
 import { ExerciseThumbnail } from '@/components/common/ExerciseThumbnail';
 import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import {
-  getLocalizedExerciseMuscle,
   getLocalizedExerciseName,
   type ExerciseNameSource,
 } from '@/utils/exerciseLocalization';
 import type { AppLanguage } from '@/i18n/resources';
-import { matchesExerciseSearch } from '@/utils/exerciseSearch';
+import { getCatalogMuscleLabel, projectExerciseCatalog } from '@/utils/exerciseSearch';
 import {
   createExercise,
   getExercisesCatalog,
   getRecentExerciseIds,
-  orderExercisesByIds,
   type ExerciseLibraryEquipmentFilter,
   type ExerciseLibraryMuscleFilter,
 } from '@/services/exerciseCatalogService';
@@ -162,23 +157,6 @@ export default function WorkoutScreen() {
     return getLocalizedExerciseName(exercise, language);
   }, [language]);
 
-  const getDisplayMuscle = useCallback((exercise: ExerciseRow) => {
-    const translatedKey = getExerciseMuscleTranslationKey({
-      muscleGroup: exercise.muscle_group,
-      muscleEn: exercise.muscle_en,
-      musclePt: exercise.muscle_pt,
-      name: exercise.name,
-      nameEn: exercise.name_en,
-      namePt: exercise.name_pt,
-    });
-
-    if (translatedKey) {
-      return t(translatedKey);
-    }
-
-    return getLocalizedExerciseMuscle(exercise, language) ?? t('exercise.general');
-  }, [language, t]);
-
   const getDisplayEquipment = useCallback((exercise: ExerciseRow) => {
     const translatedKey = getEquipmentTranslationKey(exercise.equipment);
 
@@ -189,78 +167,15 @@ export default function WorkoutScreen() {
     return exercise.equipment ?? t('exercise.bodyweight');
   }, [t]);
 
-  const groupedExercises = useMemo(() => {
-    const recentSet = new Set(recentExerciseIds);
+  const catalogSections = useMemo(() => projectExerciseCatalog(catalogExercises, {
+    language,
+    translate: t,
+    query: deferredExerciseQuery,
+    muscle: deferredMuscleFilter,
+    equipment: deferredEquipmentFilter,
+    recentIds: recentExerciseIds,
+  }), [catalogExercises, language, t, deferredExerciseQuery, deferredMuscleFilter, deferredEquipmentFilter, recentExerciseIds]);
 
-    const filtered = catalogExercises.filter((exercise) => {
-      if (deferredMuscleFilter === 'recent') {
-        if (!recentSet.has(exercise.id)) {
-          return false;
-        }
-      } else if (deferredMuscleFilter === 'custom') {
-        if (!exercise.is_custom) {
-          return false;
-        }
-      } else if (deferredMuscleFilter !== 'all') {
-        const muscleKey = resolveExerciseMuscleKey({
-          muscleGroup: exercise.muscle_group,
-          muscleEn: exercise.muscle_en,
-          musclePt: exercise.muscle_pt,
-          name: exercise.name,
-          nameEn: exercise.name_en,
-          namePt: exercise.name_pt,
-        });
-        if (muscleKey !== deferredMuscleFilter) {
-          return false;
-        }
-      }
-
-      if (deferredEquipmentFilter !== 'all') {
-        if (normalizeEquipmentKey(exercise.equipment) !== deferredEquipmentFilter) {
-          return false;
-        }
-      }
-
-      return matchesExerciseSearch(
-        exercise,
-        deferredExerciseQuery,
-        getDisplayExerciseName(exercise),
-        getDisplayMuscle(exercise)
-      );
-    });
-
-    if (deferredMuscleFilter === 'recent') {
-      return [[t('exercise.filterRecent'), orderExercisesByIds(filtered, recentExerciseIds)] as const];
-    }
-
-    if (deferredMuscleFilter === 'custom') {
-      return [[t('exercise.filterMyExercises'), filtered] as const];
-    }
-
-    const groups = filtered.reduce<Record<string, ExerciseRow[]>>((acc, exercise) => {
-      const groupKey = getDisplayMuscle(exercise);
-
-      if (!acc[groupKey]) {
-        acc[groupKey] = [];
-      }
-
-      acc[groupKey].push(exercise);
-      return acc;
-    }, {});
-
-    return Object.entries(groups).sort(([a], [b]) => a.localeCompare(b));
-  }, [
-    catalogExercises,
-    deferredEquipmentFilter,
-    deferredExerciseQuery,
-    deferredMuscleFilter,
-    getDisplayExerciseName,
-    getDisplayMuscle,
-    recentExerciseIds,
-    t,
-  ]);
-
-  const catalogSections = useMemo(() => groupedExercises.map(([title, data]) => ({ title, data })), [groupedExercises]);
   const unselectedSections = useMemo(() => catalogSections
     .map(section => ({ ...section, data: section.data.filter(exercise => !selectionOrder.has(exercise.id)) }))
     .filter(section => section.data.length > 0), [catalogSections, selectionOrder]);
@@ -907,7 +822,7 @@ export default function WorkoutScreen() {
                 <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
               </TouchableOpacity>
             </View>
-          ) : groupedExercises.length === 0 ? (
+          ) : catalogSections.length === 0 ? (
             <View style={styles.emptyState}>
               <Text style={styles.emptyTitle}>{t('exercise.emptySearchTitle')}</Text>
               <Text style={styles.emptySubtitle}>{t('exercise.emptySearchSubtitle')}</Text>
@@ -948,7 +863,7 @@ export default function WorkoutScreen() {
               <ExerciseThumbnail exercise={exercise} size={34} />
               <View style={styles.libraryExerciseTextWrap}>
                 <Text style={styles.libraryExerciseName}>{exerciseLabel}</Text>
-                <Text style={styles.libraryExerciseMeta}>{getDisplayMuscle(exercise)} - {getDisplayEquipment(exercise)}</Text>
+                <Text style={styles.libraryExerciseMeta}>{getCatalogMuscleLabel(exercise, language, t)} - {getDisplayEquipment(exercise)}</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={palette.textMuted} />
             </TouchableOpacity>
@@ -1000,7 +915,7 @@ export default function WorkoutScreen() {
                           {getDisplayExerciseName(exercise)}
                         </Text>
                         <Text style={styles.libraryExerciseMeta} numberOfLines={1}>
-                          {getDisplayMuscle(exercise)} - {getDisplayEquipment(exercise)}
+                          {getCatalogMuscleLabel(exercise, language, t)} - {getDisplayEquipment(exercise)}
                         </Text>
                       </View>
                       <View style={styles.selectedActionsWrap}>
@@ -1060,7 +975,7 @@ export default function WorkoutScreen() {
                   <Text style={styles.modalStatusTitle}>{t('workout.noExercisesAvailable')}</Text>
                   <Text style={styles.modalStatusText}>{t('workout.createExercisesHint')}</Text>
                 </View>
-              ) : groupedExercises.length === 0 ? (
+              ) : catalogSections.length === 0 ? (
                 <View style={styles.emptyState}>
                   <Text style={styles.emptyTitle}>{t('exercise.emptySearchTitle')}</Text>
                   <Text style={styles.emptySubtitle}>{t('exercise.emptySearchSubtitle')}</Text>
@@ -1080,7 +995,7 @@ export default function WorkoutScreen() {
                     <ExerciseThumbnail exercise={exercise} size={34} />
                     <View style={styles.libraryExerciseTextWrap}>
                       <Text style={styles.libraryExerciseName} numberOfLines={1}>{exerciseLabel}</Text>
-                      <Text style={styles.libraryExerciseMeta} numberOfLines={1}>{getDisplayMuscle(exercise)} - {getDisplayEquipment(exercise)}</Text>
+                      <Text style={styles.libraryExerciseMeta} numberOfLines={1}>{getCatalogMuscleLabel(exercise, language, t)} - {getDisplayEquipment(exercise)}</Text>
                     </View>
                     <View style={styles.addActionButton}><Ionicons name="add" size={16} color={palette.accent} /></View>
                   </TouchableOpacity>

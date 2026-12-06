@@ -76,3 +76,30 @@ test('the active workout picker delegates row rendering to a bounded SectionList
   assert.ok(picker.has('renderSectionHeader'));
   assert.ok(picker.has('ListEmptyComponent'));
 });
+
+
+test('shared catalogue projection searches both languages and keeps translated group order', () => {
+  const { projectExerciseCatalog } = loadSource()('app/src/utils/exerciseSearch.ts');
+  const catalog = [
+    { id: 'squat', name: 'Squat', name_pt: 'Agachamento', muscle_group: 'quads', equipment: 'barbell' },
+    { id: 'bench', name: 'Bench Press', name_pt: 'Supino', muscle_group: 'chest', equipment: 'barbell', aliases: ['Pressão horizontal'] },
+    { id: 'private', name: 'Chest Fly', name_pt: 'Aberturas', muscle_group: 'chest', equipment: 'dumbbell', is_custom: true },
+  ];
+  const pt = key => ({ 'exercise.muscles.chest': 'Peito', 'exercise.muscles.quadriceps': 'Quadríceps' })[key] ?? key;
+  const en = key => ({ 'exercise.muscles.chest': 'Chest', 'exercise.muscles.quadriceps': 'Quads' })[key] ?? key;
+  const ids = sections => Array.from(sections.flatMap(section => section.data.map(exercise => exercise.id)));
+  for (const [language, translate] of [['pt', pt], ['en', en]]) {
+    const project = options => projectExerciseCatalog(catalog, { language, translate, ...options });
+    assert.deepEqual(ids(project({ query: 'pressao horizontal' })), ['bench']);
+    assert.deepEqual(ids(project({ query: 'Supino', equipment: 'barbell' })), ['bench']);
+    assert.deepEqual(ids(project({ query: 'Supino', equipment: 'dumbbell' })), []);
+    assert.deepEqual(ids(project({ muscle: 'custom' })), ['private']);
+    assert.deepEqual(ids(project({ muscle: 'recent', recentIds: ['absent', 'bench', 'squat'] })), ['bench', 'squat']);
+    assert.deepEqual(ids(project({ muscle: 'recent', recentIds: ['squat', 'bench'], query: 'bench' })), ['bench']);
+    assert.deepEqual(ids(project({ muscle: 'chest' })), ['bench', 'private']);
+    assert.deepEqual(ids(project({})), ['bench', 'private', 'squat']);
+  }
+  assert.notEqual(projectExerciseCatalog(catalog, {language:'pt',translate:pt})[0].title,
+    projectExerciseCatalog(catalog, {language:'en',translate:en})[0].title);
+  assert.deepEqual(ids(projectExerciseCatalog(catalog.filter(row => !row.is_custom), { language: 'pt', translate: pt, muscle: 'custom' })), []);
+});

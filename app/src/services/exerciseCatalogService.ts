@@ -305,13 +305,7 @@ export async function getRecentExerciseIds(limit = 20): Promise<string[]> {
   return result;
 }
 
-export function orderExercisesByIds<T extends { id: string }>(items: T[], ids: string[]): T[] {
-  const byId = new Map(items.map((item) => [item.id, item]));
-  return ids.flatMap((id) => {
-    const match = byId.get(id);
-    return match ? [match] : [];
-  });
-}
+export { orderExercisesByIds } from '@/utils/exerciseSearch';
 
 export async function getExercisesCatalog(filters: ExerciseCatalogFilters = {}): Promise<ExerciseCatalogItem[]> {
   const muscleFilter = filters.muscle ?? 'all';

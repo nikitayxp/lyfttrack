@@ -9,6 +9,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 test('rest runs to its deadline, can be skipped, and starts again from the displayed preset', async t => {
   let now = 10_000;
   let deadline = null;
+  let preset = 90;
   const calls = [];
   const intervals = new Set();
   const load = createSourceLoader({
@@ -23,6 +24,7 @@ test('rest runs to its deadline, can be skipped, and starts again from the displ
     }) },
     '@/context/WorkoutContext': { useWorkoutContext: () => ({
       restDeadlineMs: deadline,
+      restPresetSeconds: preset,
       startRest(seconds) { calls.push(seconds); deadline = now + seconds * 1000; },
       skipRest() { calls.push('skip'); deadline = null; },
     }) },
@@ -50,6 +52,13 @@ test('rest runs to its deadline, can be skipped, and starts again from the displ
   await act(async () => { action().props.onPress(); tree.update(render()); });
   assert.deepEqual(calls, [90, 'skip']);
   assert.equal(intervals.size, 0);
+
+  preset = 45;
+  await act(async () => tree.update(render()));
+  assert.ok(texts().includes('workout.startRest 00:45'));
+  await act(async () => { action().props.onPress(); tree.update(render()); });
+  assert.equal(calls.at(-1), 45);
+  await act(async () => { action().props.onPress(); tree.update(render()); });
 
   deadline = now + 15_000;
   await act(async () => tree.update(render()));

@@ -3,7 +3,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { trainingColors as color } from '@/constants/trainingColors';
 import { useWorkoutContext } from '@/context/WorkoutContext';
-import { DEFAULT_REST_SECONDS } from '@/utils/workoutRest';
 
 function formatRestTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60]
@@ -17,11 +16,12 @@ function secondsUntil(deadlineMs: number) {
 
 type RestControlsProps = {
   deadlineMs: number | null;
+  presetSeconds: number;
   startRest: (seconds: number) => void;
   skipRest: () => void;
 };
 
-function RestControls({ deadlineMs, startRest, skipRest }: RestControlsProps) {
+function RestControls({ deadlineMs, presetSeconds, startRest, skipRest }: RestControlsProps) {
   const { t } = useTranslation();
   const [remainingSeconds, setRemainingSeconds] = useState(() => deadlineMs === null ? 0 : secondsUntil(deadlineMs));
 
@@ -45,7 +45,7 @@ function RestControls({ deadlineMs, startRest, skipRest }: RestControlsProps) {
   const remainingTime = formatRestTime(remainingSeconds);
   const action = isRunning
     ? t('workout.skipRest')
-    : t('workout.startRest', { time: formatRestTime(DEFAULT_REST_SECONDS) });
+    : t('workout.startRest', { time: formatRestTime(presetSeconds) });
 
   return (
     <View style={styles.row}>
@@ -61,7 +61,7 @@ function RestControls({ deadlineMs, startRest, skipRest }: RestControlsProps) {
       </View>
       <Pressable
         accessibilityRole="button"
-        onPress={isRunning ? skipRest : () => startRest(DEFAULT_REST_SECONDS)}
+        onPress={isRunning ? skipRest : () => startRest(presetSeconds)}
         style={({ pressed }) => [styles.action, pressed && styles.pressed]}
       >
         <Text style={styles.actionText}>{action}</Text>
@@ -71,12 +71,13 @@ function RestControls({ deadlineMs, startRest, skipRest }: RestControlsProps) {
 }
 
 export function WorkoutRestTimer() {
-  const { restDeadlineMs, startRest, skipRest } = useWorkoutContext();
+  const { restDeadlineMs, restPresetSeconds, startRest, skipRest } = useWorkoutContext();
 
   return (
     <RestControls
       key={restDeadlineMs ?? 'idle'}
       deadlineMs={restDeadlineMs}
+      presetSeconds={restPresetSeconds}
       startRest={startRest}
       skipRest={skipRest}
     />

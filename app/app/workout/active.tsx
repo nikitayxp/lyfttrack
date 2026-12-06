@@ -36,7 +36,6 @@ import {
   getErrorMessage,
   getExercisesByIds,
   getExercisesCatalog,
-  getLastExerciseRestTimes,
   getRecentExerciseIds,
   getExerciseReferenceData,
   getWorkoutDetails,
@@ -456,20 +455,8 @@ export default function ActiveWorkout() {
 
       try {
         const template = await getTemplateById(normalizedTemplateId);
-        let restSeedByExerciseId: Record<string, number> = {};
-
-        try {
-          restSeedByExerciseId = await getLastExerciseRestTimes(
-            template.exercises.map((entry) => entry.exercise.id)
-          );
-        } catch (error) {
-          console.warn('Unable to load rest history for template preload:', error);
-        }
-
         setActiveExercisesWithRef(
-          template.exercises.map((entry) =>
-            createExerciseBlock(entry.exercise, restSeedByExerciseId[entry.exercise.id] ?? 0)
-          )
+          template.exercises.map((entry) => createExerciseBlock(entry.exercise, entry.rest_seconds))
         );
         setPreloadedTemplateId(template.id);
         applySuggestedWorkoutTitle(template.name);
@@ -672,7 +659,11 @@ export default function ActiveWorkout() {
       setIsSummaryVisible(true);
       await clearDraft();
     } catch (error) {
-      setFinishError(error instanceof WorkoutSaveValidationError ? error.message : t('workout.finishRetryMessage'));
+      if (!(error instanceof WorkoutSaveValidationError)) {
+        setFinishError(t('workout.finishRetryMessage'));
+        return;
+      }
+      setFinishError(error.code === 'session-already-saved' ? t('workout.finishAlreadySaved') : error.message);
     } finally {
       finishSubmittingRef.current = false;
       setIsSubmitting(false);

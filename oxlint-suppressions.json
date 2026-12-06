@@ -565,7 +565,7 @@
       "count": 13
     },
     "no-console": {
-      "count": 3
+      "count": 2
     },
     "quality/no-known-value-widening": {
       "count": 1
@@ -1217,7 +1217,7 @@
   },
   "app/src/services/sessionRepository.ts": {
     "curly": {
-      "count": 5
+      "count": 4
     },
     "eqeqeq": {
       "count": 6

@@ -1,13 +1,10 @@
 import { notFound } from 'next/navigation';
 import { BlogArticleView } from '@/components/blog/blog-article-view';
-import { BLOG_POSTS, getBlogPostBySlug, type LanguageCode } from '@/lib/blog-data';
+import { BLOG_POSTS, getBlogPostBySlug } from '@/lib/blog-data';
 
 type BlogPageProps = {
   params: Promise<{
     slug: string;
-  }>;
-  searchParams?: Promise<{
-    lang?: string;
   }>;
 };
 
@@ -17,7 +14,7 @@ export function generateStaticParams() {
   }));
 }
 
-export default async function BlogPostPage({ params, searchParams }: BlogPageProps) {
+export default async function BlogPostPage({ params }: BlogPageProps) {
   const { slug } = await params;
   const post = getBlogPostBySlug(slug);
 
@@ -25,8 +22,5 @@ export default async function BlogPostPage({ params, searchParams }: BlogPagePro
     notFound();
   }
 
-  const query = await searchParams;
-  const initialLanguage: LanguageCode = query?.lang === 'en' ? 'en' : 'pt';
-
-  return <BlogArticleView post={post} initialLanguage={initialLanguage} />;
+  return <BlogArticleView post={post} />;
 }

@@ -3,6 +3,7 @@
 import { useMemo } from 'react';
 import Link from 'next/link';
 import type { BlogPost, LanguageCode } from '@/lib/blog-data';
+import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
 function formatDate(value: string, language: LanguageCode): string {
@@ -13,8 +14,8 @@ function formatDate(value: string, language: LanguageCode): string {
   });
 }
 
-export function BlogArticleView({ post, initialLanguage }: { post: BlogPost; initialLanguage: LanguageCode }) {
-  const [language, setLanguage] = useSiteLanguage(initialLanguage);
+export function BlogArticleView({ post }: { post: BlogPost }) {
+  const [language, setLanguage] = useSiteLanguage();
   const localizedTitle = post.title[language];
   const localizedExcerpt = post.excerpt[language];
 
@@ -31,7 +32,7 @@ export function BlogArticleView({ post, initialLanguage }: { post: BlogPost; ini
   return (
     <div className="article-shell">
       <header className="article-topbar">
-        <Link href={`/blog?lang=${language}`} className="btn-outline no-underline">
+        <Link href={siteLanguageHref('/blog', language)} className="btn-outline no-underline">
           {backLabel}
         </Link>
 

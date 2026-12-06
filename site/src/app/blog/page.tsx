@@ -1,10 +1,12 @@
+'use client';
+
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/blog-data';
+import { siteLanguageHref } from '@/lib/site-language';
+import { useSiteLanguage } from '@/lib/use-site-language';
 
-export default async function BlogPage({ searchParams }: {
-  searchParams?: Promise<{ lang?: string }>;
-}) {
-  const language = (await searchParams)?.lang === 'en' ? 'en' : 'pt';
+export default function BlogPage() {
+  const [language] = useSiteLanguage();
   const isPortuguese = language === 'pt';
   const tags = isPortuguese
     ? { Training: 'Treino', Programming: 'Planeamento', Product: 'Produto' }
@@ -13,12 +15,12 @@ export default async function BlogPage({ searchParams }: {
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 text-white sm:px-8 sm:py-12">
       <nav aria-label={isPortuguese ? 'Navegação dos artigos' : 'Article navigation'} className="flex flex-wrap items-center justify-between gap-4 text-sm">
-        <Link href={`/?lang=${language}`} className="rounded text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
+        <Link href={siteLanguageHref('/', language)} className="rounded text-white/70 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
           {isPortuguese ? '← Voltar ao início' : '← Back to home'}
         </Link>
         <div className="flex gap-4" aria-label={isPortuguese ? 'Idioma' : 'Language'}>
           {(['pt', 'en'] as const).map((option) => (
-            <a key={option} href={`/blog?lang=${option}`} hrefLang={option} aria-current={language === option ? 'page' : undefined} className={`rounded px-2 py-2 font-bold uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400 ${language === option ? 'text-blue-400' : 'text-white/60 hover:text-white'}`}>
+            <a key={option} href={siteLanguageHref('/blog', option)} hrefLang={option} aria-current={language === option ? 'page' : undefined} className={`rounded px-2 py-2 font-bold uppercase focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400 ${language === option ? 'text-blue-400' : 'text-white/60 hover:text-white'}`}>
               {option}
             </a>
           ))}
@@ -36,7 +38,7 @@ export default async function BlogPage({ searchParams }: {
           <article key={post.slug} className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
             <p className="text-xs font-semibold text-blue-400">{tags[post.tag]} · {post.readTimeMinutes} {isPortuguese ? 'min de leitura' : 'min read'}</p>
             <h2 className="mt-5 text-xl font-bold leading-snug">
-              <Link href={`/blog/${post.slug}?lang=${language}`} className="rounded hover:text-blue-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
+              <Link href={siteLanguageHref(`/blog/${post.slug}`, language)} className="rounded hover:text-blue-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
                 {post.title[language]}
               </Link>
             </h2>

@@ -8,6 +8,7 @@ import {
   writeConsent,
   type ConsentPreferences,
 } from '@/lib/cookie-consent';
+import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
 export const OPEN_COOKIE_PREFERENCES_EVENT = 'lyfttrack:open-cookie-preferences';
@@ -117,7 +118,7 @@ export function CookieConsentBanner() {
             <p className="text-sm font-semibold leading-relaxed text-white/80">
               {copy.banner}{' '}
               <a
-                href={`/privacidade?lang=${language}`}
+                href={siteLanguageHref('/privacidade', language)}
                 className="text-[#3B82F6] underline underline-offset-2 transition-colors hover:text-[#60a5fa]"
               >
                 {copy.privacy}
@@ -178,7 +179,7 @@ export function CookieConsentBanner() {
             <p className="mt-2 text-sm leading-relaxed text-white/60">
               {copy.intro}{' '}
               <a
-                href={`/privacidade?lang=${language}`}
+                href={siteLanguageHref('/privacidade', language)}
                 className="text-[#3B82F6] underline underline-offset-2 transition-colors hover:text-[#60a5fa]"
               >
                 {copy.privacy}

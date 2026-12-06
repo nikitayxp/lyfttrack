@@ -3,11 +3,11 @@
 import Link from 'next/link';
 import { useMemo } from 'react';
 import type { LegalDocument, LegalLang } from '@/lib/legal';
+import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
 type LegalDocumentViewProps = {
   document: LegalDocument;
-  initialLanguage?: LegalLang;
 };
 
 function formatUpdated(value: string, language: LegalLang): string {
@@ -19,8 +19,8 @@ function formatUpdated(value: string, language: LegalLang): string {
   });
 }
 
-export function LegalDocumentView({ document, initialLanguage = 'pt' }: LegalDocumentViewProps) {
-  const [language, setLanguage] = useSiteLanguage(initialLanguage);
+export function LegalDocumentView({ document }: LegalDocumentViewProps) {
+  const [language, setLanguage] = useSiteLanguage();
 
   const sections = useMemo(
     () =>
@@ -41,13 +41,13 @@ export function LegalDocumentView({ document, initialLanguage = 'pt' }: LegalDoc
       : language === 'pt'
         ? 'Termos de Uso'
         : 'Terms of Service';
-  const otherDocHref = `${document.slug === 'terms' ? '/privacidade' : '/termos'}?lang=${language}`;
+  const otherDocHref = siteLanguageHref(document.slug === 'terms' ? '/privacidade' : '/termos', language);
 
   return (
     <main className="mx-auto min-h-screen w-full max-w-3xl px-5 pb-16 pt-8 md:px-8 md:pt-12">
       <div className="mb-8 flex flex-wrap items-center justify-between gap-3">
         <Link
-          href={`/?lang=${language}`}
+          href={siteLanguageHref('/', language)}
           className="rounded-xl border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/80 no-underline transition hover:bg-white/10 hover:text-white"
         >
           {backLabel}

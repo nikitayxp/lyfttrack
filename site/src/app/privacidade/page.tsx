@@ -7,12 +7,6 @@ export const metadata: Metadata = {
   description: 'Política de Privacidade da aplicação e website LyftTrack (RGPD).',
 };
 
-type PageProps = {
-  searchParams?: Promise<{ lang?: string }>;
-};
-
-export default async function PrivacyPage({ searchParams }: PageProps) {
-  const params = (await searchParams) ?? {};
-  const initialLanguage = params.lang === 'en' ? 'en' : 'pt';
-  return <LegalDocumentView document={PRIVACY_POLICY} initialLanguage={initialLanguage} />;
+export default function PrivacyPage() {
+  return <LegalDocumentView document={PRIVACY_POLICY} />;
 }

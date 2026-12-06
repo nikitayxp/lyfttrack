@@ -17,15 +17,17 @@ async function setup(t, stored, blocked = false) {
     addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout,
   };
   const replacements = {
+    'next/navigation': { useSearchParams: () => new URLSearchParams() },
     'lucide-react': { ChevronDown: () => null, Globe: () => null },
     '@/components/ui/cinematic-hero': { CinematicHero: () => null },
     '@/components/home/features-section': { FeaturesSection: () => null },
     '@/components/ui/cookie-consent-banner': { CookiePreferencesLink: () => null },
   };
   const load = createSourceLoader(replacements, { window, document: { documentElement: {} } }, 'site');
+  const { SiteLanguageProvider } = load('site/src/lib/use-site-language.ts');
   const { LandingShell } = load('site/src/components/home/landing-shell.tsx');
   let tree;
-  await act(async () => { tree = create(React.createElement(LandingShell)); });
+  await act(async () => { tree = create(React.createElement(SiteLanguageProvider, { initialLanguage: 'pt' }, React.createElement(LandingShell))); });
   t.after(async () => { await act(async () => tree.unmount()); });
   return { tree, values };
 }

@@ -1488,11 +1488,6 @@
       "count": 1
     }
   },
-  "site/src/app/blog/[slug]/page.tsx": {
-    "import/consistent-type-specifier-style": {
-      "count": 1
-    }
-  },
   "site/src/components/home/landing-shell.tsx": {
     "react/purity": {
       "count": 1
@@ -1550,16 +1545,7 @@
     }
   },
   "site/src/lib/use-site-language.ts": {
-    "curly": {
-      "count": 3
-    },
     "no-empty": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
-    "typescript/no-unsafe-return": {
       "count": 1
     }
   },

@@ -53,6 +53,9 @@ test('the active session shows its name, elapsed time and progress from actual s
   });
   const title = header.findByProps({ accessibilityRole: 'header' });
   assert.equal(title.props.children, 'Upper body');
+  const { Colors } = createSourceLoader()('app/src/constants/Colors.ts');
+  const finish = header.findByProps({ accessibilityLabel: 'workout.finish' });
+  assert.equal(finish.props.style({ pressed: false })[0].backgroundColor, Colors.dark.accentStrong);
   assert.ok(header.findAllByType('Text').some(node => node.props.children === '01:01:05'));
   const progress = header.findByProps({ accessibilityRole: 'progressbar' });
   assert.equal(progress.props.accessibilityLabel, 'workout.sessionProgressLabel');

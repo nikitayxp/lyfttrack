@@ -12,7 +12,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/theme';
-import { trainingColors } from '@/constants/trainingColors';
 import { AbsoluteFill } from '@/constants/Styles';
 import { DEVICE_FRAME, DEVICE_FRAME_WIDTH, isPhoneBrowser } from '@/constants/deviceFrame';
 import { applyPendingTermsAcceptance } from '@/services/authService';
@@ -114,9 +113,6 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     backgroundColor: palette.bgPrimary,
-  },
-  activeWorkoutWebRoot: {
-    backgroundColor: trainingColors.bgPrimary,
   },
   webRootDesktop: {
     alignItems: 'center',
@@ -495,7 +491,6 @@ export default function RootLayout() {
         style={[
           styles.webRoot,
           showsDeviceFrame && styles.webRootDesktop,
-          isActiveWorkoutRoute && styles.activeWorkoutWebRoot,
           webViewportFill,
           visibleWebShellStyle,
         ]}

@@ -1015,7 +1015,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "unicorn/prefer-string-replace-all": {
       "count": 5

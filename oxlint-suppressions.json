@@ -1333,10 +1333,10 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 12
+      "count": 11
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "no-console": {
       "count": 6
@@ -1354,7 +1354,7 @@
       "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 7

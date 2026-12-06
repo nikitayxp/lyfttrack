@@ -1,6 +1,29 @@
 import type { Tables } from '@/types/database';
 
 export type WorkoutSetType = Exclude<Tables<'sets'>['set_type'], null>;
+export function normalizeSetType(value: string | null | undefined): WorkoutSetType {
+  if (!value) {
+    return 'normal';
+  }
+
+  const normalized = value.trim().toLowerCase();
+
+  if (normalized === 'normal' || normalized === 'working') {
+    return 'normal';
+  }
+  if (normalized === 'warmup') {
+    return 'warmup';
+  }
+  if (normalized === 'dropset' || normalized === 'drop') {
+    return 'drop';
+  }
+  if (normalized === 'failure') {
+    return 'failure';
+  }
+
+  return 'normal';
+}
+
 export type WorkoutSetSide = Tables<'sets'>['side'];
 
 export type WorkoutSetDraft = {

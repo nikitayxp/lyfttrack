@@ -1,6 +1,6 @@
 import type { ExerciseCatalogFilters, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
 import { getErrorMessage } from '@/services/serviceErrors';
-import { getExercisesByIds, getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
+import { getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -27,22 +27,14 @@ import {
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
-import { getExerciseReferenceData, getWorkoutDetails, type PreviousExercisePerformanceSet } from '@/services/workoutService';
-import { adoptForeignCustomExercises, getCopiedExerciseNotes } from '@/services/exerciseAdoptionService';
+import { getExerciseReferenceData, type PreviousExercisePerformanceSet } from '@/services/workoutService';
+import { useWorkoutPreload } from '@/hooks/useWorkoutPreload';
 import { completeWorkout } from '@/services/workoutCompletion';
-import { getTemplateById } from '@/services/templateService';
 import {
   WorkoutSaveValidationError,
   type FinishWorkoutResult,
 } from '@/services/workoutSession.types';
-import {
-  createExerciseBlock,
-  createExerciseBlockFromSets,
-  type ActiveExercise,
-  type ActiveSet,
-  type CopySetSeed,
-  type ExerciseRow,
-} from '@/hooks/useActiveWorkoutState';
+import type { ActiveExercise, ActiveSet, ExerciseRow } from '@/hooks/useActiveWorkoutState';
 import { useWorkoutContext } from '@/context/WorkoutContext';
 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -180,12 +172,6 @@ export default function ActiveWorkout() {
   const [createExerciseVisible, setCreateExerciseVisible] = useState(false);
   const [catalogExercises, setCatalogExercises] = useState<ExerciseRow[]>([]);
   const [recentExerciseIds, setRecentExerciseIds] = useState<string[]>([]);
-  const [preloadedTemplateId, setPreloadedTemplateId] = useState<string | null>(null);
-  const [preloadedCopyWorkoutId, setPreloadedCopyWorkoutId] = useState<string | null>(null);
-  const [isPreloadingTemplate, setIsPreloadingTemplate] = useState(false);
-  const [isPreloadingCopyWorkout, setIsPreloadingCopyWorkout] = useState(false);
-  const [templatePreloadError, setTemplatePreloadError] = useState<string | null>(null);
-  const [copyWorkoutPreloadError, setCopyWorkoutPreloadError] = useState<string | null>(null);
   const [isLoadingExercises, setIsLoadingExercises] = useState(true);
   const [exerciseLoadError, setExerciseLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -419,114 +405,18 @@ export default function ActiveWorkout() {
     }, [])
   );
 
-  const preloadTemplate = useCallback(
-    async (templateId: string, force = false) => {
-      const normalizedTemplateId = templateId.trim();
-
-      if (!normalizedTemplateId) {
-        return;
-      }
-
-      if (!force && preloadedTemplateId === normalizedTemplateId) {
-        return;
-      }
-
-      setIsPreloadingTemplate(true);
-      setTemplatePreloadError(null);
-      setActiveTemplateId(normalizedTemplateId);
-
-      try {
-        const template = await getTemplateById(normalizedTemplateId);
-        setActiveExercisesWithRef(
-          template.exercises.map((entry) => createExerciseBlock(entry.exercise, entry.rest_seconds))
-        );
-        setPreloadedTemplateId(template.id);
-        applySuggestedWorkoutTitle(template.name);
-      } catch (error) {
-        setTemplatePreloadError(getErrorMessage(error));
-      } finally {
-        setIsPreloadingTemplate(false);
-      }
-    },
-    [applySuggestedWorkoutTitle, preloadedTemplateId, setActiveExercisesWithRef, setActiveTemplateId]
-  );
-
-  const preloadFromPastWorkout = useCallback(
-    async (workoutId: string, force = false) => {
-      const normalizedWorkoutId = workoutId.trim();
-
-      if (!normalizedWorkoutId) {
-        return;
-      }
-
-      if (!force && preloadedCopyWorkoutId === normalizedWorkoutId) {
-        return;
-      }
-
-      setIsPreloadingCopyWorkout(true);
-      setCopyWorkoutPreloadError(null);
-
-      try {
-        const details = await getWorkoutDetails(normalizedWorkoutId);
-
-        const uniqueExerciseIds = [...new Set(details.exercises.map((entry) => entry.exercise_id).filter(Boolean))];
-        const catalogRows = uniqueExerciseIds.length > 0 ? await getExercisesByIds(uniqueExerciseIds) : [];
-        const catalogById = await adoptForeignCustomExercises(catalogRows, uniqueExerciseIds);
-
-        const blocks = details.exercises
-          .filter((entry) => catalogById.has(entry.exercise_id))
-          .map((entry) => {
-            const exerciseRow = catalogById.get(entry.exercise_id)!;
-            const seeds: CopySetSeed[] = entry.sets.map((setItem) => ({
-              setType: setItem.set_type,
-              weight: setItem.weight,
-              reps: setItem.reps,
-              rir: setItem.rir,
-              side: setItem.side,
-            }));
-
-            return createExerciseBlockFromSets(exerciseRow, seeds, {
-              defaultRestSeconds: entry.rest_time ?? undefined,
-              notes: getCopiedExerciseNotes(entry.exercise_id, exerciseRow, entry.notes),
-            });
-          });
-
-        setActiveExercisesWithRef(blocks);
-        setPreloadedCopyWorkoutId(normalizedWorkoutId);
-        applySuggestedWorkoutTitle(details.name);
-      } catch (error) {
-        setCopyWorkoutPreloadError(getErrorMessage(error));
-      } finally {
-        setIsPreloadingCopyWorkout(false);
-      }
-    },
-    [applySuggestedWorkoutTitle, preloadedCopyWorkoutId, setActiveExercisesWithRef]
-  );
-
-  useEffect(() => {
-    // The query string survives a browser refresh, so preloading here would
-    // overwrite the draft that was just restored. Wait for recovery to settle
-    // and stand down whenever it produced a workout.
-    if (isDraftRecoveryPending || didRestoreDraft) {
-      return;
-    }
-
-    if (routeCopyFromWorkoutId) {
-      void preloadFromPastWorkout(routeCopyFromWorkoutId);
-      return;
-    }
-
-    if (routeTemplateId) {
-      void preloadTemplate(routeTemplateId);
-    }
-  }, [
-    didRestoreDraft,
+  const preload = useWorkoutPreload({
+    templateId: routeTemplateId,
+    copyFromWorkoutId: routeCopyFromWorkoutId,
     isDraftRecoveryPending,
-    preloadFromPastWorkout,
-    preloadTemplate,
-    routeCopyFromWorkoutId,
-    routeTemplateId,
-  ]);
+    didRestoreDraft,
+    enabled: !isDiscardingWorkout,
+    onTemplateSelected: setActiveTemplateId,
+    onLoaded: (exercises, title) => {
+      setActiveExercisesWithRef(exercises);
+      applySuggestedWorkoutTitle(title);
+    },
+  });
 
   const openExerciseStatsModal = useCallback(
     (exercise: ExerciseRow) => {
@@ -575,7 +465,7 @@ export default function ActiveWorkout() {
       const result = await completeWorkout({
         name: normalizedWorkoutName,
         notes: null,
-        templateId: activeTemplateId ?? routeTemplateId ?? null,
+        templateId: activeTemplateId,
         exerciseRestSecondsByExerciseId: getExerciseRestSecondsByExerciseId(),
         notesByExerciseId: finishPreview.notesByExerciseId,
         startTime,
@@ -635,8 +525,9 @@ export default function ActiveWorkout() {
       }
 
       router.replace('/(tabs)/workout' as any);
-    } finally {
+    } catch (error) {
       setIsDiscardingWorkout(false);
+      throw error;
     }
   }, [
     clearDraft,
@@ -664,12 +555,6 @@ export default function ActiveWorkout() {
   const routePreloadLabel = routeCopyFromWorkoutId
     ? t('workout.routeCopyLabel')
     : t('workout.routeTemplateLabel');
-  const isPreloadingRoute = routeCopyFromWorkoutId
-    ? isPreloadingCopyWorkout
-    : isPreloadingTemplate;
-  const routePreloadError = routeCopyFromWorkoutId
-    ? copyWorkoutPreloadError
-    : templatePreloadError;
 
   const getExerciseEquipmentLabel = (exercise: ExerciseRow): string => {
     const equipmentKey = getEquipmentTranslationKey(exercise.equipment);
@@ -773,25 +658,23 @@ export default function ActiveWorkout() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
-          {isPreloadingRoute && activeExercises.length === 0 ? (
+          {preload.isLoading && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <ActivityIndicator size="small" color={palette.accent} />
               <Text style={styles.statusTitle}>{t('workout.loadingRoute', { label: routePreloadLabel })}</Text>
               <Text style={styles.statusSubtitle}>{t('workout.loadingRouteDescription')}</Text>
             </View>
-          ) : routePreloadError && activeExercises.length === 0 ? (
+          ) : preload.error && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <Text style={styles.statusTitle}>{t('workout.unableToLoadRoute', { label: routePreloadLabel })}</Text>
-              <Text style={styles.statusSubtitle}>{routePreloadError}</Text>
-              {routeTemplateId ? (
+              <Text style={styles.statusSubtitle}>{preload.error}</Text>
+              {preload.canRetry ? (
                 <TouchableOpacity
                   style={styles.statusRetryButton}
                   activeOpacity={ACTIVE_OPACITY}
                   accessibilityRole="button"
                   accessibilityLabel={t('common.retry')}
-                  onPress={() => {
-                    void preloadTemplate(routeTemplateId, true);
-                  }}
+                  onPress={preload.retry}
                 >
                   <Text style={styles.statusRetryButtonText}>{t('common.retry')}</Text>
                 </TouchableOpacity>

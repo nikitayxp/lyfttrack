@@ -24,7 +24,7 @@ import { usePreferences } from '@/context/PreferencesContext';
 import { useWorkoutContext } from '@/context/WorkoutContext';
 import type { Tables } from '@/types/database';
 import { getSessionUserOrThrow } from '@/services/authUserService';
-import { getExercisesByIds } from '@/services/workoutService';
+import { getExercisesByIds } from '@/services/exerciseCatalogService';
 import { useExerciseDetailsData } from '@/hooks/useExerciseDetailsData';
 import {
   formatExerciseAxisDate,

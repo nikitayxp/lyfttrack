@@ -1056,6 +1056,32 @@
       "count": 1
     }
   },
+  "app/src/services/exerciseCatalogService.ts": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
   "app/src/services/import/hevyCsv.ts": {
     "curly": {
       "count": 6
@@ -1339,10 +1365,10 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 22
+      "count": 19
     },
     "import/consistent-type-specifier-style": {
-      "count": 4
+      "count": 3
     },
     "no-console": {
       "count": 6
@@ -1351,16 +1377,13 @@
       "count": 2
     },
     "quality/no-array-filter-map": {
-      "count": 3
+      "count": 2
     },
     "quality/no-chained-type-assertions": {
       "count": 1
     },
     "quality/no-known-value-widening": {
-      "count": 5
-    },
-    "typescript/no-explicit-any": {
-      "count": 1
+      "count": 4
     },
     "typescript/no-non-null-assertion": {
       "count": 1
@@ -1368,11 +1391,8 @@
     "typescript/no-unnecessary-type-assertion": {
       "count": 3
     },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 10
+      "count": 7
     },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 3
@@ -1381,7 +1401,7 @@
       "count": 3
     },
     "unicorn/prefer-string-replace-all": {
-      "count": 10
+      "count": 5
     }
   },
   "app/src/utils/authAvatarUrl.ts": {

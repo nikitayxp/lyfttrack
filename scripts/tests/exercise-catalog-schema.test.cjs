@@ -56,7 +56,7 @@ function setup() {
   return loadSource({
     '@/services/supabase': { supabase },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: 'account' }) },
-  })('app/src/services/workoutService.ts');
+  })('app/src/services/exerciseCatalogService.ts');
 }
 
 test('loads the exercise catalog with the deployed exercise columns', async () => {

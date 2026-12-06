@@ -76,6 +76,10 @@ export function sanitizeText(value: string | null | undefined, options: TextOpti
   return normalized.length > 0 ? normalized : null;
 }
 
+export function normalizeWriteText(value: string | null | undefined, maxLength: number): string | null {
+  return sanitizeText(value, { maxLength, allowEmpty: true });
+}
+
 export function toSafeNumber(value: unknown, options: NumericOptions = {}): number | null {
   if (value === null || value === undefined || value === '') {
     return null;

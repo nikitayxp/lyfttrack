@@ -19,7 +19,7 @@ function setup({fail=false, rows=0, serverCap=1000, rpc: rpcOverride}={}) {
   };
   const dependencies={'@/services/supabase':{supabase},'@react-native-async-storage/async-storage':storage,'expo-router':{router:{}},'@/services/workoutService':{
     getAuthenticatedUserOrThrow:async()=>user,getExercisesCatalog:async()=>exercises,
-    normalizeWriteText:v=>v??null,buildSetInsertRow:(wid,draft,rid)=>({workout_id:wid,workout_exercise_id:rid,exercise_id:draft.exerciseId,set_number:draft.setNumber,weight:draft.weight,reps:draft.reps,set_type:draft.setType??'normal',side:'both'})
+    normalizeWriteText:v=>v??null
   }};
   const parsed={workouts:[{title:'Workout',startTime:'2026-01-01T00:00:00.000Z',endTime:'2026-01-01T01:00:00.000Z',description:null,exercises:[{title:'Bench',notes:null,sets:[{setNumber:1,weightKg:20,reps:8,setType:'normal'}]}]}]};
   const parser={parseHevyCsv:()=>parsed,collectExerciseTitles:()=>['Bench']};
@@ -38,11 +38,18 @@ test('template lost-response retries reuse durable identity and never use multiw
 
 test('import sends complete stable batch to one atomic RPC',async()=>{
   const {imports,calls,parsed}=setup();
+  Object.assign(parsed.workouts[0].exercises[0].sets[0], {weightKg:30.256,reps:8.8,setType:'warmup'});
   const plan={ownerUserId:'owner',source:'hevy',parse:parsed,matches:[{title:'Bench',exerciseId:'exercise',matchedName:'Bench',kind:'exact'}],duplicateStartTimes:[],repairChanges:[]};
   const result=await imports.runImport(plan);
   assert.equal(result.importedWorkouts,1);assert.equal(calls.length,1);assert.equal(calls[0].name,'import_workouts_atomic');
   assert.equal(calls[0].args.p_batch[0].workout.session_started_at,parsed.workouts[0].startTime);
+  const [set]=calls[0].args.p_batch[0].sets;
   assert.equal(calls[0].args.p_batch[0].sets.length,1);
+  assert.equal(set.weight,30.26);
+  assert.equal(set.reps,8);
+  assert.equal(set.rir,null);
+  assert.equal(set.set_type,'warmup');
+  assert.equal(set.side,'both');
 });
 
 test('dedupe lookup reaches history beyond the API page size',async()=>{

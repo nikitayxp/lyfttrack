@@ -56,7 +56,6 @@ import {
   type ActiveSet,
   type CopySetSeed,
   type ExerciseRow,
-  type SummaryExercise,
 } from '@/hooks/useActiveWorkoutState';
 import { useWorkoutContext } from '@/context/WorkoutContext';
 
@@ -90,6 +89,7 @@ import { formatPreviousSetLabel, previousColumnWidthForSets, previousLabelFontSi
 import { getWorkoutTableLayout, WORKOUT_TABLE_COLUMNS } from '@/utils/workoutTableLayout';
 import { showAlert } from '@/utils/showAlert';
 import { prepareWorkoutFinish } from '@/utils/workoutFinishPreview';
+import type { SummaryExercise } from '@/utils/workoutFinishPreview';
 
 const palette = Colors.dark;
 const MAX_SESSION_WIDTH = 520;

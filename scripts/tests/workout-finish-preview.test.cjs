@@ -13,7 +13,7 @@ const load = createSourceLoader({
 
 test('the finish preview counts exactly the sets that will be saved', () => {
   const { prepareWorkoutFinish } = load('app/src/utils/workoutFinishPreview.ts');
-  const { toCompletedSetDrafts } = load('app/src/services/workoutService.ts');
+  const { toCompletedSetDrafts } = load('app/src/services/workoutSetPreparation.ts');
   const empty = { set_number: 1, weight: null, reps: null, rir: null, weightInput: '', repsInput: '', completed: false, set_type: 'normal', side: 'both' };
   const sets = [
     { ...empty, weight: 30.25, reps: 8, weightInput: '30.25', repsInput: '8' },

@@ -1,6 +1,6 @@
+import { buildSetInsertRow } from '@/services/workoutSetPreparation';
 import { supabase } from '@/services/supabase';
 import {
-  buildSetInsertRow,
   getAuthenticatedUserOrThrow,
   getExercisesCatalog,
   normalizeWriteText,

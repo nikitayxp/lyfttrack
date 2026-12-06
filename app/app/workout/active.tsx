@@ -14,7 +14,7 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { trainingColors } from '@/constants/trainingColors';
+import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, HIT_SLOP, Radius, Spacing } from '@/constants/Styles';
 import {
   EXERCISE_EQUIPMENT_OPTIONS,
@@ -94,7 +94,7 @@ import { formatPreviousSetLabel, previousColumnWidthForSets, previousLabelFontSi
 import { getWorkoutTableLayout, WORKOUT_TABLE_COLUMNS } from '@/utils/workoutTableLayout';
 import { showAlert } from '@/utils/showAlert';
 
-const palette = trainingColors;
+const palette = Colors.dark;
 const MAX_SESSION_WIDTH = 520;
 const ROOT_SCREEN_BG = palette.bgPrimary;
 // Few on purpose: dumping 20 recents would make "scroll down for the rest"

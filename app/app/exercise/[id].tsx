@@ -11,7 +11,6 @@ import {
   Text,
   TouchableOpacity,
   View,
-  useWindowDimensions,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,9 +34,9 @@ import {
 import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
 import { getLocalizedExerciseMuscle, getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 import { getExerciseImageUrl } from '@/utils/exerciseImage';
-import { usableScreenWidth } from '@/utils/screenWidth';
 import {
   isChartAtNewestEnd,
+  resolveChartPlotWidth,
   resolveChartScrollMax,
   resolveInitialPointerIndex,
   resolveDragScrollX,
@@ -64,10 +63,7 @@ const ACTIVE_POINT_SIZE = 12;
 
 /** Must match `styles.chartWrap` — the plot gets what is left after it. */
 const CHART_WRAP_PADDING = 8;
-/** Must match `styles.content` and `styles.card`, which sit between screen and chart. */
-const SCREEN_PADDING = 18;
-const CARD_PADDING = 12;
-const CHART_HORIZONTAL_INSETS = (SCREEN_PADDING + CARD_PADDING + CHART_WRAP_PADDING) * 2;
+const CHART_WRAP_BORDER = 1;
 /** Starting point for the axis step; the count grows from here to leave headroom. */
 const CHART_SECTIONS = 4;
 /** More lines than this and the axis turns into noise. */
@@ -251,7 +247,6 @@ function formatCompactNumber(value: number | string): string {
 export default function ExerciseDetailScreen() {
   const { t } = useTranslation();
   const { language } = usePreferences();
-  const { width: windowWidth } = useWindowDimensions();
   const params = useLocalSearchParams<{ id?: string | string[] }>();
   const { activeExercises, hasActiveWorkout } = useWorkoutContext();
 
@@ -290,6 +285,7 @@ export default function ExerciseDetailScreen() {
   const { progress, records, history, isLoadingStats, isLoadingMoreHistory, hasMoreHistory, statsError, reloadStats, loadMoreHistory } = useExerciseDetailsData(detailsAccess === 'open' ? exerciseId : null);
   const [chartScrollPosition, setChartScrollPosition] = useState({ x: 0, max: 0 });
   const [chartDragging, setChartDragging] = useState(false);
+  const [chartContainerWidth, setChartContainerWidth] = useState(0);
   const [selectedChartDate, setSelectedChartDate] = useState<string | null>(null);
   /** First open pins to newest; filter changes keep how far back you had scrolled. */
   const [pinChartToEnd, setPinChartToEnd] = useState(true);
@@ -305,24 +301,8 @@ export default function ExerciseDetailScreen() {
   const lineSpacingRef = useRef(MIN_POINT_SPACING);
   const needsHorizontalScrollRef = useRef(false);
 
-  // What is left for the chart after the screen's own padding. It used to be
-  // measured against the window, which on a desktop browser is the whole page
-  // while the app draws inside a phone-sized frame — so the chart was built
-  // ~60px wider than the card and the newest point was drawn past its edge,
-  // present but never visible.
-  const chartWidth = useMemo(
-    () => Math.min(Math.max(200, usableScreenWidth(windowWidth) - CHART_HORIZONTAL_INSETS), 360),
-    [windowWidth]
-  );
-
-  // What gifted-charts calls `width` is the plot only — the y-axis labels are
-  // drawn outside it and added on top, and the spacing at each end on top of
-  // that. Counting only one end is what still let the last point sit past the
-  // right edge once the width itself was right.
-  const plotWidth = useMemo(
-    () => Math.max(160, chartWidth - Y_AXIS_LABEL_WIDTH - CHART_EDGE_SPACING * 2),
-    [chartWidth]
-  );
+  const chartInnerWidth = chartContainerWidth - (CHART_WRAP_PADDING + CHART_WRAP_BORDER) * 2;
+  const plotWidth = resolveChartPlotWidth(chartInnerWidth, Y_AXIS_LABEL_WIDTH, CHART_EDGE_SPACING);
 
   const activeProgressPoint = useMemo(() => {
     if (!exerciseId || !hasActiveWorkout) {
@@ -373,7 +353,7 @@ export default function ExerciseDetailScreen() {
     return CHART_EDGE_SPACING * 2 + lineSpacing * (chartProgress.length - 1);
   }, [chartProgress.length, lineSpacing, plotWidth]);
 
-  const needsHorizontalScroll = chartContentWidth > plotWidth + 1;
+  const needsHorizontalScroll = plotWidth > 0 && chartContentWidth > plotWidth + 1;
   const computedScrollMax = useMemo(
     () => resolveChartScrollMax(chartContentWidth, plotWidth),
     [chartContentWidth, plotWidth]
@@ -881,6 +861,9 @@ export default function ExerciseDetailScreen() {
             </View>
           ) : (
             <View
+              key="exercise-chart"
+              testID="exercise-chart"
+              onLayout={event => setChartContainerWidth(Math.floor(event.nativeEvent.layout.width))}
               style={[
                 styles.chartWrap,
                 Platform.OS === 'web' && needsHorizontalScroll
@@ -942,10 +925,11 @@ export default function ExerciseDetailScreen() {
                   </TouchableOpacity>
                 </View>
               ) : null}
-              <LineChart
+              {plotWidth > 0 ? <LineChart
                 key={`${exerciseId}-${needsHorizontalScroll ? 'paged' : 'fit'}`}
                 data={lineData}
                 width={plotWidth}
+                parentWidth={chartInnerWidth}
                 height={220}
                 initialSpacing={CHART_EDGE_SPACING}
                 endSpacing={CHART_EDGE_SPACING}
@@ -993,7 +977,7 @@ export default function ExerciseDetailScreen() {
                   initialPointerIndex,
                   pointerComponent: () => <View style={styles.pointerDot} />,
                 }}
-              />
+              /> : null}
             </View>
           )}
         </View>
@@ -1249,7 +1233,7 @@ const styles = StyleSheet.create({
   },
   chartWrap: {
     borderRadius: Radius.button,
-    borderWidth: 1,
+    borderWidth: CHART_WRAP_BORDER,
     borderColor: palette.inputFill,
     backgroundColor: palette.surfaceAlt,
     minHeight: 300,

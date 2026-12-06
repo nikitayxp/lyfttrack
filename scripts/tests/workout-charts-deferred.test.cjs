@@ -103,11 +103,17 @@ test('exercise range changes before the chart mounts keep the newest end pinned'
   let tree;
   await act(async () => { tree = create(React.createElement(Screen)); });
   t.after(async () => { await act(async () => tree.unmount()); });
+  assert.equal(tree.root.findAllByType('PendingLineChart').length, 0);
+  const viewport = tree.root.findByProps({ testID: 'exercise-chart' });
+  await act(async () => viewport.props.onLayout({ nativeEvent: { layout: { width: 230 } } }));
   const chart = () => tree.root.findByType('PendingLineChart');
+  assert.equal(chart().props.width, 120);
   assert.equal(chart().props.scrollRef.current, null);
   assert.equal(chart().props.scrollToEnd, true);
   const range = tree.root.findAllByType('Touch').find(button => button.props.children.props?.children === 'exercise.detail.rangeAll');
   assert.ok(range);
   await act(async () => range.props.onPress());
   assert.equal(chart().props.scrollToEnd, true);
+  await act(async () => viewport.props.onLayout({ nativeEvent: { layout: { width: 319 } } }));
+  assert.equal(chart().props.width, 209);
 });

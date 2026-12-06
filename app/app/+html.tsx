@@ -107,7 +107,7 @@ const BASE_WEB_BG_STYLE = `
 
   ${PHONE_OVERLAYS} {
     position: absolute !important;
-    width: ${DEVICE_SCREEN.width}px !important;
+    width: ${DEVICE_SCREEN.widthCss} !important;
     height: ${DEVICE_SCREEN.height}px !important;
     max-height: ${DEVICE_SCREEN.maxHeightCss} !important;
     left: 50% !important;

@@ -6,7 +6,13 @@ import {
   resolvePointerCardEdge,
   resolvePointerCardShiftX,
   resolveDragScrollX,
+  resolveChartPlotWidth,
 } from '../app/src/utils/chartViewport.ts';
+
+assert.equal(resolveChartPlotWidth(212, 52, 20), 120);
+assert.equal(resolveChartPlotWidth(301.9, 52, 20), 209);
+assert.equal(resolveChartPlotWidth(412, 52, 20), 268);
+assert.equal(resolveChartPlotWidth(0, 52, 20), 0);
 
 assert.equal(resolveChartScrollMax(365, 300), 65);
 assert.equal(resolveChartScrollMax(300, 300), 0);

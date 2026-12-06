@@ -473,19 +473,13 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 9
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 8
-    },
-    "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 5
     },
     "typescript/no-unsafe-assignment": {
       "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 9
+      "count": 5
     }
   },
   "app/app/exercise/[id].tsx": {
@@ -904,9 +898,6 @@
     "react/set-state-in-effect": {
       "count": 2
     },
-    "typescript/consistent-type-imports": {
-      "count": 1
-    },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 2
     },
@@ -916,7 +907,7 @@
   },
   "app/src/hooks/useActiveWorkoutState.ts": {
     "curly": {
-      "count": 21
+      "count": 20
     },
     "eqeqeq": {
       "count": 3

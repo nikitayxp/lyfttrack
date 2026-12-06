@@ -19,8 +19,9 @@ function eventTarget(values = {}) {
   });
 }
 
-async function setup(t, initialWidth = 375) {
-  let width = initialWidth;
+async function setup(t, initialWidth = 375, navigator = { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }) {
+  let segments = ['(auth)', 'sign-in'];
+  const bodyClasses = new Set();
   let mounts = 0;
   let changeDraft;
   const css = new Map();
@@ -31,11 +32,14 @@ async function setup(t, initialWidth = 375) {
   };
   const document = {
     documentElement: { style },
-    body: { style: {}, classList: { toggle() {}, remove() {} } },
+    body: { style: {}, classList: {
+      toggle(name, enabled) { if (enabled) bodyClasses.add(name); else bodyClasses.delete(name); },
+      remove(name) { bodyClasses.delete(name); },
+    } },
     getElementById: () => null,
   };
   const viewport = eventTarget({ height: 800 });
-  const window = eventTarget({ innerHeight: 800, visualViewport: viewport,
+  const window = eventTarget({ innerWidth: initialWidth, innerHeight: 800, visualViewport: viewport, navigator,
     location: { pathname: '/callback' }, scrollTo() {} });
   function PreferencesProvider({ children }) {
     const [draft, setDraft] = React.useState('');
@@ -49,9 +53,8 @@ async function setup(t, initialWidth = 375) {
   const colors = createSourceLoader()('app/src/constants/Colors.ts');
   const load = createSourceLoader({
     'react-native': { View: 'View', ActivityIndicator: empty, Platform: { OS: 'web', select: values => values.web ?? values.default },
-      useWindowDimensions: () => ({ width, height: 800 }),
       StyleSheet: { create: value => value, absoluteFillObject: {} } },
-    'expo-router': { DarkTheme: { colors: {} }, ThemeProvider: passthrough, Stack, useSegments: () => ['(auth)', 'sign-in'], router: { replace() {} } },
+    'expo-router': { DarkTheme: { colors: {} }, ThemeProvider: passthrough, Stack, useSegments: () => segments, router: { replace() {} } },
     'expo-status-bar': { StatusBar: empty },
     'expo-linear-gradient': { LinearGradient: empty },
     'expo-web-browser': { maybeCompleteAuthSession() {} },
@@ -78,7 +81,12 @@ async function setup(t, initialWidth = 375) {
   await act(async () => { tree = create(React.createElement(Root)); });
   t.after(async () => { if (tree) await act(async () => tree.unmount()); });
   return {
-    css, viewport, window,
+    css, viewport, window, bodyClasses,
+    get hasDeviceFrame() { return tree.root.findAllByProps({ testID: 'app-device-frame' }).length > 0; },
+    async navigate(nextSegments) {
+      segments = nextSegments;
+      await act(async () => tree.update(React.createElement(Root)));
+    },
     get mounts() { return mounts; },
     get draft() { return tree.root.findByType('SessionProbe').props.draft; },
     get shellHeight() {
@@ -88,7 +96,7 @@ async function setup(t, initialWidth = 375) {
     async typeDraft(value) { await act(async () => changeDraft(value)); },
     async resize(nextWidth, visualHeight = viewport.height) {
       await act(async () => {
-        width = nextWidth;
+        window.innerWidth = nextWidth;
         viewport.height = visualHeight;
         window.emit('resize');
         viewport.emit('resize');
@@ -105,7 +113,7 @@ async function setup(t, initialWidth = 375) {
   };
 }
 
-test('crossing the phone-frame breakpoint retains the mounted app and unsaved input', async t => {
+test('resizing the desktop frame retains the mounted app and unsaved input', async t => {
   const screen = await setup(t);
   await screen.typeDraft('unsent comment');
   await screen.resize(1280);
@@ -113,6 +121,35 @@ test('crossing the phone-frame breakpoint retains the mounted app and unsaved in
   await screen.resize(375);
   assert.equal(screen.draft, 'unsent comment');
   assert.equal(screen.mounts, 1);
+});
+
+test('the active workout and its portals use the same phone frame at desktop widths', async t => {
+  const screen = await setup(t, 1036);
+  const frameClass = 'desktop-mockup-active';
+  assert.equal(screen.bodyClasses.has(frameClass), true);
+  await screen.navigate(['workout', 'active']);
+  assert.equal(screen.hasDeviceFrame, true);
+  assert.equal(screen.bodyClasses.has(frameClass), true);
+  await screen.resize(375);
+  assert.equal(screen.hasDeviceFrame, true);
+  assert.equal(screen.bodyClasses.has(frameClass), true);
+});
+
+test('a phone browser stays full viewport in landscape and on the active workout route', async t => {
+  const phone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148' };
+  const screen = await setup(t, 1024, phone);
+  assert.equal(screen.hasDeviceFrame, false);
+  assert.equal(screen.bodyClasses.has('desktop-mockup-active'), false);
+  await screen.navigate(['workout', 'active']);
+  await screen.resize(390);
+  assert.equal(screen.hasDeviceFrame, false);
+});
+
+test('an Android tablet keeps the phone frame in a narrow split view', async t => {
+  const tablet = { userAgent: 'Mozilla/5.0 (Linux; Android 14; Tablet) AppleWebKit/537.36 Chrome/130.0.0.0 Safari/537.36' };
+  const screen = await setup(t, 540, tablet);
+  assert.equal(screen.hasDeviceFrame, true);
+  assert.equal(screen.bodyClasses.has('desktop-mockup-active'), true);
 });
 
 test('a visual-only keyboard resize publishes the same visible height for body portals', async t => {

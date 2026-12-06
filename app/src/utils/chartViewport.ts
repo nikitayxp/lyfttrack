@@ -1,3 +1,7 @@
+export function resolveChartPlotWidth(containerWidth: number, axisLabelWidth: number, edgeSpacing: number): number {
+  return Math.max(0, Math.floor(Math.min(containerWidth, 360) - axisLabelWidth - edgeSpacing * 2));
+}
+
 export function resolveChartScrollMax(contentWidth: number, plotWidth: number): number {
   return Math.max(0, contentWidth - plotWidth);
 }

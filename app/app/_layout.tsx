@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   Platform,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
   type ViewStyle,
 } from 'react-native';
@@ -13,8 +12,9 @@ import { LinearGradient } from 'expo-linear-gradient';
 import * as WebBrowser from 'expo-web-browser';
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/theme';
+import { trainingColors } from '@/constants/trainingColors';
 import { AbsoluteFill } from '@/constants/Styles';
-import { DEVICE_FRAME } from '@/constants/deviceFrame';
+import { DEVICE_FRAME, DEVICE_FRAME_WIDTH, isPhoneBrowser } from '@/constants/deviceFrame';
 import { applyPendingTermsAcceptance } from '@/services/authService';
 import { needsOptionalOnboarding, needsUsernameReview } from '@/services/authSetup';
 import { retryAuthSessionBootstrap, subscribeAuthSession } from '@/services/authSessionStore';
@@ -86,11 +86,13 @@ const navigationTheme = {
   },
 };
 
-const DESKTOP_WEB_MOCKUP_MIN_WIDTH = DEVICE_FRAME.minWindowWidth;
+const subscribeToBrowserDevice = () => () => {};
+const getPhoneBrowserSnapshot = () => typeof window !== 'undefined' && isPhoneBrowser(window.navigator);
+const getServerPhoneBrowserSnapshot = () => false;
 
 const webViewportFill: ViewStyle = {
   width: '100%',
-  height: '100%' as ViewStyle['height'],
+  height: '100%',
   overflow: 'hidden',
 };
 
@@ -112,6 +114,9 @@ const styles = StyleSheet.create({
     flex: 1,
     position: 'relative',
     backgroundColor: palette.bgPrimary,
+  },
+  activeWorkoutWebRoot: {
+    backgroundColor: trainingColors.bgPrimary,
   },
   webRootDesktop: {
     alignItems: 'center',
@@ -157,7 +162,7 @@ const styles = StyleSheet.create({
     pointerEvents: 'none' as any,
   },
   deviceMockup: {
-    width: DEVICE_FRAME.width,
+    width: DEVICE_FRAME_WIDTH,
     height: DEVICE_FRAME.height,
     maxHeight: `calc(var(--app-visible-viewport-height, 100vh) * ${DEVICE_FRAME.maxHeightVh / 100})` as ViewStyle['maxHeight'],
     margin: 'auto' as any,
@@ -201,9 +206,9 @@ const styles = StyleSheet.create({
 
 export default function RootLayout() {
   const { t } = useTranslation();
-  const { width } = useWindowDimensions();
   const isWeb = Platform.OS === 'web';
-  const isDesktopWeb = isWeb && width > DESKTOP_WEB_MOCKUP_MIN_WIDTH;
+  const phoneBrowser = useSyncExternalStore(subscribeToBrowserDevice, getPhoneBrowserSnapshot, getServerPhoneBrowserSnapshot);
+  const showsDeviceFrame = isWeb && !phoneBrowser;
   const webVisibleViewportHeight = useWebVisibleViewportHeight(isWeb);
   const segments: readonly string[] = useSegments();
   const rootSegment = String(segments[0] ?? '');
@@ -212,6 +217,7 @@ export default function RootLayout() {
   const [isAuthBootstrapPending, setIsAuthBootstrapPending] = useState(true);
   const [hasAuthBootstrapTimedOut, setHasAuthBootstrapTimedOut] = useState(false);
   const isTabsRoute = rootSegment === '(tabs)';
+  const isActiveWorkoutRoute = rootSegment === 'workout' && childSegment === 'active';
   const inAuthGroup = rootSegment === '(auth)';
   const isOAuthCallbackRoute = rootSegment === 'callback' || childSegment === 'callback';
   const isResetPasswordRoute = inAuthGroup && childSegment === 'reset-password';
@@ -268,7 +274,7 @@ export default function RootLayout() {
     body.style.overflow = 'hidden';
     body.style.overscrollBehavior = 'none';
 
-    if (!isDesktopWeb) {
+    if (!showsDeviceFrame) {
       body.style.position = 'fixed';
       body.style.inset = '0';
       body.style.width = '100%';
@@ -311,19 +317,19 @@ export default function RootLayout() {
         root.style.overflow = previous.rootOverflow;
       }
     };
-  }, [isDesktopWeb, isWeb]);
+  }, [isWeb, showsDeviceFrame]);
 
   useEffect(() => {
     if (!isWeb || typeof document === 'undefined') {
       return;
     }
 
-    document.body.classList.toggle('desktop-mockup-active', isDesktopWeb);
+    document.body.classList.toggle('desktop-mockup-active', showsDeviceFrame);
 
     return () => {
       document.body.classList.remove('desktop-mockup-active');
     };
-  }, [isWeb, isDesktopWeb]);
+  }, [isWeb, showsDeviceFrame]);
 
   useEffect(() => subscribeAuthSession((next, event) => {
     setSession(next.session);
@@ -348,27 +354,27 @@ export default function RootLayout() {
 
       if (needsUsernameReview(session.user)) {
         if (!isCompleteProfileRoute) {
-          router.replace('/(auth)/complete-profile' as any);
+          router.replace('/(auth)/complete-profile');
         }
         return;
       }
 
       if (needsOptionalOnboarding(session.user)) {
         if (!isOnboardingRoute) {
-          router.replace('/(auth)/onboarding' as any);
+          router.replace('/(auth)/onboarding');
         }
         return;
       }
 
       if (isAuthLikeRoute) {
-        router.replace(AUTHENTICATED_HOME_ROUTE as any);
+        router.replace(AUTHENTICATED_HOME_ROUTE);
       }
 
       return;
     }
 
     if (!isAuthLikeRoute && !isLegalRoute) {
-      router.replace(AUTH_SIGN_IN_ROUTE as any);
+      router.replace(AUTH_SIGN_IN_ROUTE);
     }
   }, [
     isAuthBootstrapPending,
@@ -477,34 +483,48 @@ export default function RootLayout() {
 
   if (isWeb) {
     const visibleWebShellStyle: ViewStyle = {
-      height: webVisibleViewportHeight ?? ('100dvh' as ViewStyle['height']),
-      maxHeight: webVisibleViewportHeight ?? ('100dvh' as ViewStyle['maxHeight']),
-      top: 'var(--app-visible-viewport-top, 0px)' as ViewStyle['top'],
+      height: webVisibleViewportHeight ?? '100dvh',
+      maxHeight: webVisibleViewportHeight ?? '100dvh',
+      top: 'var(--app-visible-viewport-top, 0px)',
       overflow: 'hidden',
     };
 
     return (
-      <View testID="app-web-shell" style={[styles.webRoot, isDesktopWeb && styles.webRootDesktop, webViewportFill, visibleWebShellStyle]}>
-        <View style={[styles.webFlowLayer, styles.pointerEventsNone]}>
-          <NeuralBackground color="#3B82F6" trailOpacity={0.12} speed={0.35} />
-        </View>
+      <View
+        testID="app-web-shell"
+        style={[
+          styles.webRoot,
+          showsDeviceFrame && styles.webRootDesktop,
+          isActiveWorkoutRoute && styles.activeWorkoutWebRoot,
+          webViewportFill,
+          visibleWebShellStyle,
+        ]}
+      >
+        {!isActiveWorkoutRoute ? (
+          <>
+            <View style={[styles.webFlowLayer, styles.pointerEventsNone]}>
+              <NeuralBackground color="#3B82F6" trailOpacity={0.12} speed={0.35} />
+            </View>
 
-        <LinearGradient
-          colors={['rgba(59,130,246,0.50)', 'rgba(59,130,246,0.00)']}
-          start={{ x: 0.4, y: 0.2 }}
-          end={{ x: 0.85, y: 0.9 }}
-          style={[styles.webBlueAuraTop, styles.pointerEventsNone]}
-        />
-        <LinearGradient
-          colors={['rgba(56,189,248,0.42)', 'rgba(56,189,248,0.00)']}
-          start={{ x: 0.2, y: 0.15 }}
-          end={{ x: 0.8, y: 0.85 }}
-          style={[styles.webBlueAuraBottom, styles.pointerEventsNone]}
-        />
+            <LinearGradient
+              colors={['rgba(59,130,246,0.50)', 'rgba(59,130,246,0.00)']}
+              start={{ x: 0.4, y: 0.2 }}
+              end={{ x: 0.85, y: 0.9 }}
+              style={[styles.webBlueAuraTop, styles.pointerEventsNone]}
+            />
+
+            <LinearGradient
+              colors={['rgba(56,189,248,0.42)', 'rgba(56,189,248,0.00)']}
+              start={{ x: 0.2, y: 0.15 }}
+              end={{ x: 0.8, y: 0.85 }}
+              style={[styles.webBlueAuraBottom, styles.pointerEventsNone]}
+            />
+          </>
+        ) : null}
 
         <View
-          testID={isDesktopWeb ? 'app-device-frame' : 'app-mobile-frame'}
-          style={isDesktopWeb ? [styles.deviceMockup, desktopShellWebShadow] : styles.mobileAppFrame}
+          testID={showsDeviceFrame ? 'app-device-frame' : 'app-mobile-frame'}
+          style={showsDeviceFrame ? [styles.deviceMockup, desktopShellWebShadow] : styles.mobileAppFrame}
         >
           {layout}
         </View>

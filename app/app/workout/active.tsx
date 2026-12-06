@@ -43,7 +43,7 @@ import {
   type PreviousExercisePerformanceSet,
 } from '@/services/workoutService';
 import { adoptForeignCustomExercises, getCopiedExerciseNotes } from '@/services/exerciseAdoptionService';
-import { finishWorkout } from '@/services/sessionRepository';
+import { completeWorkout } from '@/services/workoutCompletion';
 import { getTemplateById } from '@/services/templateService';
 import {
   WorkoutSaveValidationError,
@@ -637,7 +637,7 @@ export default function ActiveWorkout() {
       const startedAtMs = workoutStartedAtMs ?? ensureWorkoutStarted();
       const startTime = new Date(startedAtMs).toISOString();
 
-      const result = await finishWorkout({
+      const result = await completeWorkout({
         name: normalizedWorkoutName,
         notes: null,
         templateId: activeTemplateId ?? routeTemplateId ?? null,
@@ -646,7 +646,7 @@ export default function ActiveWorkout() {
         startTime,
         sessionStartTime: new Date(workoutSessionStartedAtMs ?? startedAtMs).toISOString(),
         setDrafts: finishPreview.setDrafts,
-      });
+      }, clearDraft);
 
       if (result.insertedSetCount <= 0) {
         setFinishError(t('workout.notSavedDescription'));
@@ -657,7 +657,6 @@ export default function ActiveWorkout() {
       setSummaryExerciseNames(finishPreview.exerciseNames);
       setFinishPreview(null);
       setIsSummaryVisible(true);
-      await clearDraft();
     } catch (error) {
       if (!(error instanceof WorkoutSaveValidationError)) {
         setFinishError(t('workout.finishRetryMessage'));

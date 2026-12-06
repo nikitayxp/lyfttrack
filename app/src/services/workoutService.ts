@@ -6,10 +6,11 @@ import { supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
 import { workoutReferenceCache, invalidateWorkoutDataCache } from '@/services/dataCache';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
-import type { Tables, TablesInsert } from '@/types/database';
-import { INPUT_LIMITS, sanitizeText, toSafeInteger, toSafeNumber } from '@/utils/inputValidation';
+import type { Tables } from '@/types/database';
+import { sanitizeText } from '@/utils/inputValidation';
 import { normalizeSetType } from '@/services/workoutSession.types';
-import type { WorkoutSetDraft, WorkoutSetProgressDraft, WorkoutSetType } from '@/services/workoutSession.types';
+import { normalizeSetSide } from '@/services/workoutSetPreparation';
+import type { WorkoutSetType } from '@/services/workoutSession.types';
 import {
   EMPTY_PERSONAL_BEST,
   isRecordSet,
@@ -335,59 +336,6 @@ function estimateOneRepMax(weight: number | null, reps: number | null): number |
   return weight * (1 + reps / 30);
 }
 
-export function buildSetInsertRow(
-  workoutId: string,
-  draft: WorkoutSetDraft,
-  workoutExerciseId: string | null = null
-): TablesInsert<'sets'> | null {
-  const normalizedExerciseId = draft.exerciseId?.trim();
-  const normalizedSetNumber = toSafeInteger(draft.setNumber, {
-    min: 1,
-    max: INPUT_LIMITS.setNumberMax,
-  });
-
-  if (!normalizedExerciseId) {
-    return null;
-  }
-
-  if (!normalizedSetNumber) {
-    return null;
-  }
-
-  const normalizedWeight = toSafeNumber(draft.weight, {
-    min: 0,
-    max: INPUT_LIMITS.weightMax,
-    decimals: 2,
-  });
-  const normalizedReps = toSafeInteger(draft.reps, {
-    min: 0,
-    max: INPUT_LIMITS.repsMax,
-  });
-  const normalizedRir = toSafeInteger(draft.rir, {
-    min: 0,
-    max: INPUT_LIMITS.rirMax,
-  });
-
-  return {
-    workout_id: workoutId,
-    workout_exercise_id: workoutExerciseId,
-    exercise_id: normalizedExerciseId,
-    set_number: Math.trunc(normalizedSetNumber),
-    weight: normalizedWeight,
-    reps: normalizedReps,
-    rir: normalizedRir,
-    set_type: normalizeSetType(draft.setType),
-    side: normalizeSetSide(draft.side),
-  };
-}
-
-export function normalizeSetSide(value: unknown): 'both' | 'left' | 'right' {
-  if (value === 'left' || value === 'right') {
-    return value;
-  }
-  return 'both';
-}
-
 function toErrorMessage(error: unknown): string {
   if (error instanceof Error) {
     return error.message;
@@ -405,45 +353,6 @@ export function calculateDurationSeconds(startIso: string, endIso: string): numb
   }
 
   return Math.max(0, Math.floor((endMs - startMs) / 1000));
-}
-
-export function toCompletedSetDrafts(setDrafts: WorkoutSetProgressDraft[]): WorkoutSetDraft[] {
-  return setDrafts
-    .filter((draft) => draft.completed === true)
-    .map((draft) => ({
-      exerciseId: draft.exerciseId,
-      setNumber: draft.setNumber,
-      weight: draft.weight,
-      reps: draft.reps,
-      rir: draft.rir,
-      setType: draft.setType,
-      side: draft.side,
-    }));
-}
-
-// Volume is based on completed sets only (weight * reps).
-export function calculateWorkoutVolume(setDrafts: WorkoutSetProgressDraft[]): number {
-  let total = 0;
-
-  for (const draft of setDrafts) {
-    if (draft.completed !== true) {
-      continue;
-    }
-
-    const weight = toSafeNumber(draft.weight, {
-      min: 0,
-      max: INPUT_LIMITS.weightMax,
-      decimals: 2,
-    }) ?? 0;
-    const reps = toSafeInteger(draft.reps, {
-      min: 0,
-      max: INPUT_LIMITS.repsMax,
-    }) ?? 0;
-
-    total += Math.max(0, weight) * Math.max(0, reps);
-  }
-
-  return Math.round(total);
 }
 
 export type ExerciseReferenceData = {

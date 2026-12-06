@@ -14,7 +14,7 @@ import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { PrBadge } from '@/components/common/PrBadge';
 import { usePreferences } from '@/context/PreferencesContext';
-import type { SummaryExercise } from '@/hooks/useActiveWorkoutState';
+import type { SummaryExercise } from '@/utils/workoutFinishPreview';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 
 const palette = Colors.dark;

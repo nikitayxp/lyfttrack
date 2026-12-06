@@ -1,4 +1,5 @@
-import { Colors, type Palette } from '@/constants/Colors';
+import { Colors } from '@/constants/Colors';
+import type { Palette } from '@/constants/Colors';
 
 export const trainingColors: Palette = {
   ...Colors.dark,

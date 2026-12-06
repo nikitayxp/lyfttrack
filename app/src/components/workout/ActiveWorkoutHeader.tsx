@@ -11,7 +11,6 @@ type SessionExercise = {
 
 type ActiveWorkoutHeaderProps = {
   title: string;
-  wide?: boolean;
   exercises: readonly SessionExercise[];
   isTimerPaused: boolean;
   isSubmitting: boolean;
@@ -32,7 +31,9 @@ const titleFont = Platform.select({
 function formatElapsedTime(seconds: number) {
   const hours = Math.floor(seconds / 3600);
   const parts = [Math.floor((seconds % 3600) / 60), seconds % 60];
-  if (hours > 0) parts.unshift(hours);
+  if (hours > 0) {
+    parts.unshift(hours);
+  }
   return parts.map(part => String(part).padStart(2, '0')).join(':');
 }
 
@@ -61,7 +62,6 @@ function WorkoutClock({ isPaused, onPress }: { isPaused: boolean; onPress: () =>
 
 export function ActiveWorkoutHeader({
   title,
-  wide = false,
   exercises,
   isTimerPaused,
   isSubmitting,
@@ -98,22 +98,22 @@ export function ActiveWorkoutHeader({
   );
 
   return (
-    <View style={[styles.header, wide && styles.headerWide]}>
-      <View style={[styles.headingRow, wide && styles.headingRowWide]}>
+    <View style={styles.header}>
+      <View style={styles.headingRow}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('workout.minimizeA11y')}
           onPress={onMinimize}
           style={({ pressed }) => [styles.iconButton, pressed && styles.pressed]}
         >
-          <Ionicons name={wide ? 'arrow-back' : 'chevron-down'} size={20} color={color.textPrimary} />
+          <Ionicons name="chevron-down" size={20} color={color.textPrimary} />
         </Pressable>
 
-        <Text accessibilityRole="header" style={[styles.title, wide && styles.titleWide]} numberOfLines={2}>{title}</Text>
-        {wide ? null : finishButton}
+        <Text accessibilityRole="header" style={styles.title} numberOfLines={2}>{title}</Text>
+        {finishButton}
       </View>
 
-      <View style={[styles.metricsRow, wide && styles.metricsWide]}>
+      <View style={styles.metricsRow}>
         <WorkoutClock isPaused={isTimerPaused} onPress={onToggleTimer} />
 
         {total > 0 ? (
@@ -125,7 +125,7 @@ export function ActiveWorkoutHeader({
             aria-valuemax={total}
             aria-valuenow={completed}
             aria-valuetext={progressLabel}
-            style={[styles.progress, wide && styles.progressWide]}
+            style={styles.progress}
           >
             <Text style={styles.progressLabel} numberOfLines={2}>{progressLabel}</Text>
             <View style={styles.rail}>
@@ -138,10 +138,6 @@ export function ActiveWorkoutHeader({
           </View>
         ) : null}
 
-      </View>
-
-      <View style={wide ? styles.actionsWide : styles.discardMobile}>
-        {wide ? finishButton : null}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('workout.discardA11y')}
@@ -167,23 +163,10 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: color.borderStrong,
   },
-  headerWide: {
-    width: 248,
-    alignSelf: 'flex-start',
-    gap: 24,
-    padding: 18,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: color.border,
-  },
   headingRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  headingRowWide: {
-    alignItems: 'flex-start',
-    flexDirection: 'column',
   },
   title: {
     flex: 1,
@@ -193,10 +176,6 @@ const styles = StyleSheet.create({
     fontSize: 24,
     fontWeight: '700',
     letterSpacing: -0.8,
-  },
-  titleWide: {
-    fontSize: 34,
-    flex: 0,
   },
   iconButton: {
     width: 44,
@@ -214,6 +193,7 @@ const styles = StyleSheet.create({
   finishButton: {
     minHeight: 44,
     minWidth: 74,
+    maxWidth: '40%',
     paddingHorizontal: 12,
     alignItems: 'center',
     justifyContent: 'center',
@@ -233,14 +213,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     columnGap: 12,
     flexWrap: 'wrap',
-    paddingRight: 50,
-  },
-  metricsWide: {
-    alignItems: 'stretch',
-    flexDirection: 'column',
-    flexWrap: 'nowrap',
-    gap: 14,
-    paddingRight: 0,
   },
   clock: {
     minHeight: 44,
@@ -276,14 +248,6 @@ const styles = StyleSheet.create({
     borderLeftColor: color.borderStrong,
     gap: 5,
   },
-  progressWide: {
-    flex: 0,
-    borderLeftWidth: 0,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: color.borderStrong,
-    paddingHorizontal: 0,
-    paddingTop: 14,
-  },
   progressLabel: {
     color: color.textPrimary,
     fontSize: 12,
@@ -309,15 +273,5 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
     borderColor: 'transparent',
     backgroundColor: 'transparent',
-  },
-  discardMobile: {
-    position: 'absolute',
-    right: 14,
-    bottom: 12,
-  },
-  actionsWide: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 8,
   },
 });

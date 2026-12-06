@@ -11,7 +11,6 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -96,8 +95,6 @@ import { getWorkoutTableLayout, WORKOUT_TABLE_COLUMNS } from '@/utils/workoutTab
 import { showAlert } from '@/utils/showAlert';
 
 const palette = trainingColors;
-const DESKTOP_WEB_MIN_WIDTH = 768;
-const WIDE_SESSION_MIN_WIDTH = 960;
 const MAX_SESSION_WIDTH = 520;
 const ROOT_SCREEN_BG = palette.bgPrimary;
 // Few on purpose: dumping 20 recents would make "scroll down for the rest"
@@ -171,11 +168,8 @@ export default function ActiveWorkout() {
   const { showToast } = useAppToast();
   const { language } = usePreferences();
   const insets = useSafeAreaInsets();
-  const { width: windowWidth } = useWindowDimensions();
   const [tableRowWidth, setTableRowWidth] = useState(0);
   const isWeb = Platform.OS === 'web';
-  const isDesktopWeb = isWeb && windowWidth > DESKTOP_WEB_MIN_WIDTH;
-  const isWideSession = isWeb && windowWidth >= WIDE_SESSION_MIN_WIDTH;
   const searchParams = useLocalSearchParams<{
     templateId?: string | string[];
     copyFromWorkoutId?: string | string[];
@@ -907,10 +901,9 @@ export default function ActiveWorkout() {
     <SafeAreaView style={[styles.safeArea, isWeb && styles.safeAreaWeb]} edges={['top', 'left', 'right']}>
       <StatusBar style="light" />
 
-      <View style={[styles.container, isWeb && styles.containerWeb, isWideSession && styles.containerWide]}>
+      <View style={[styles.container, isWeb && styles.containerWeb]}>
         <ActiveWorkoutHeader
           title={workoutTitleInput}
-          wide={isWideSession}
           exercises={activeExercises}
           isTimerPaused={isTimerPaused}
           isSubmitting={isSubmitting}
@@ -921,17 +914,9 @@ export default function ActiveWorkout() {
           onFinish={openFinishModal}
         />
 
-        <View style={styles.logColumn}>
-          {isWideSession ? (
-            <View style={styles.logHeading}>
-              <Text accessibilityRole="header" style={styles.logTitle}>{t('workout.exerciseLogTitle')}</Text>
-              {addExerciseButton}
-            </View>
-          ) : null}
         <ScrollView
           style={styles.scrollView}
-          contentContainerStyle={[styles.scrollContent, isWideSession && styles.scrollContentWide]}
-          showsVerticalScrollIndicator={!isDesktopWeb}
+          contentContainerStyle={styles.scrollContent}
         >
           {isPreloadingRoute && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
@@ -1323,18 +1308,14 @@ export default function ActiveWorkout() {
           )}
         </ScrollView>
 
-          {isWideSession ? null : (
-            <View style={[styles.bottomActionArea, { paddingBottom: insets.bottom + 12 }]}>
-              {addExerciseButton}
-            </View>
-          )}
+        <View style={[styles.bottomActionArea, { paddingBottom: insets.bottom + 12 }]}>
+          {addExerciseButton}
         </View>
       </View>
 
       <DismissibleBottomSheet
         visible={isFinishModalVisible}
         onClose={() => setIsFinishModalVisible(false)}
-        centered={isDesktopWeb}
         sheetStyle={styles.trainingSheet}
       >
         <Text style={styles.modalTitle}>{t('workout.finishModalTitle')}</Text>
@@ -1386,7 +1367,6 @@ export default function ActiveWorkout() {
       <DismissibleBottomSheet
         visible={exercisePickerVisible}
         onClose={closeExercisePicker}
-        centered={isDesktopWeb}
         scrollable
         sheetStyle={[styles.trainingSheet, styles.pickerModalSheet]}
       >
@@ -1439,12 +1419,12 @@ export default function ActiveWorkout() {
                   <>
                     <Text style={styles.filterChipsSectionLabel}>{t('workout.muscleGroup')}</Text>
                     <ScrollView
-                      horizontal={!isDesktopWeb}
+                      horizontal
                       nestedScrollEnabled
                       showsHorizontalScrollIndicator={false}
                       keyboardShouldPersistTaps="handled"
                       style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
-                      contentContainerStyle={[styles.filterChipsContent, isDesktopWeb && styles.filterChipsWide]}
+                      contentContainerStyle={styles.filterChipsContent}
                     >
                       {MUSCLE_FILTER_CHIP_KEYS.map((filterKey) => {
                         const isSelected = filterKey === selectedMuscleFilter;
@@ -1468,12 +1448,12 @@ export default function ActiveWorkout() {
 
                     <Text style={styles.filterChipsSectionLabel}>{t('workout.equipment')}</Text>
                     <ScrollView
-                      horizontal={!isDesktopWeb}
+                      horizontal
                       nestedScrollEnabled
                       showsHorizontalScrollIndicator={false}
                       keyboardShouldPersistTaps="handled"
                       style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
-                      contentContainerStyle={[styles.filterChipsContent, isDesktopWeb && styles.filterChipsWide]}
+                      contentContainerStyle={styles.filterChipsContent}
                     >
                       {EQUIPMENT_FILTER_CHIP_KEYS.map((filterKey) => {
                         const isSelected = filterKey === selectedEquipmentFilter;
@@ -1609,7 +1589,6 @@ export default function ActiveWorkout() {
       <DismissibleBottomSheet
         visible={createExerciseVisible}
         onClose={() => setCreateExerciseVisible(false)}
-        centered={isDesktopWeb}
         sheetStyle={styles.trainingSheet}
         scrollable
       >
@@ -1799,34 +1778,6 @@ const styles = StyleSheet.create({
     marginRight: 'auto',
     backgroundColor: ROOT_SCREEN_BG,
   },
-  containerWide: {
-    flexDirection: 'row',
-    alignItems: 'stretch',
-    maxWidth: 1160,
-    gap: 32,
-    paddingTop: 34,
-    paddingHorizontal: 28,
-  },
-  logColumn: {
-    flex: 1,
-    minWidth: 0,
-  },
-  logHeading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-    paddingBottom: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.border,
-  },
-  logTitle: {
-    flexShrink: 1,
-    color: palette.textPrimary,
-    fontSize: 28,
-    fontWeight: '600',
-    letterSpacing: -0.65,
-  },
   scrollView: {
     flex: 1,
   },
@@ -1834,9 +1785,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 18,
     gap: 18,
-  },
-  scrollContentWide: {
-    paddingHorizontal: 0,
   },
   emptyWorkoutCard: {
     borderRadius: Radius.card,
@@ -2375,11 +2323,6 @@ const styles = StyleSheet.create({
     columnGap: 8,
     paddingRight: 16,
     paddingVertical: 2,
-  },
-  filterChipsWide: {
-    flexWrap: 'wrap',
-    gap: 6,
-    paddingRight: 0,
   },
   filterChip: {
     flexShrink: 0,

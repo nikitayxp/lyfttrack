@@ -1,0 +1,1615 @@
+{
+  "app/app/(auth)/callback.tsx": {
+    "curly": {
+      "count": 3
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/complete-profile.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 1
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/onboarding.tsx": {
+    "eqeqeq": {
+      "count": 2
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/reset-password.tsx": {
+    "curly": {
+      "count": 9
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/sign-in.tsx": {
+    "curly": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 4
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 4
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 4
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "app/app/(auth)/sign-up.tsx": {
+    "curly": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 7
+    },
+    "typescript/no-misused-promises": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 7
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 6
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/verify-email-change.tsx": {
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/app/(auth)/verify.tsx": {
+    "no-unused-vars": {
+      "count": 1
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 2
+    }
+  },
+  "app/app/(tabs)/athletes.tsx": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/exercises.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/index.tsx": {
+    "curly": {
+      "count": 4
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "no-console": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/profile.tsx": {
+    "curly": {
+      "count": 7
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 7
+    },
+    "no-console": {
+      "count": 11
+    },
+    "quality/no-known-value-widening": {
+      "count": 4
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 8
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 7
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 8
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 2
+    }
+  },
+  "app/app/(tabs)/profile/edit.tsx": {
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 2
+    }
+  },
+  "app/app/(tabs)/profile/import.tsx": {
+    "curly": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/catch-error-name": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/profile/settings.tsx": {
+    "curly": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 7
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 7
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 7
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "app/app/(tabs)/public-profile/[id].tsx": {
+    "curly": {
+      "count": 8
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 5
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "typescript/no-import-type-side-effects": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/social.tsx": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "typescript/no-explicit-any": {
+      "count": 3
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "app/app/(tabs)/stats.tsx": {
+    "curly": {
+      "count": 6
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "react/set-state-in-effect": {
+      "count": 4
+    },
+    "unicorn/catch-error-name": {
+      "count": 2
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/app/(tabs)/workout.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 7
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "typescript/no-explicit-any": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 2
+    }
+  },
+  "app/app/+html.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-import-type-side-effects": {
+      "count": 1
+    }
+  },
+  "app/app/_layout.tsx": {
+    "curly": {
+      "count": 4
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 5
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 5
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "app/app/exercise/[id].tsx": {
+    "curly": {
+      "count": 15
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "no-console": {
+      "count": 3
+    },
+    "react/set-state-in-effect": {
+      "count": 3
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/catch-error-name": {
+      "count": 1
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/app/legal/terms.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/app/workout/[id].tsx": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "quality/no-unknown-returns": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 4
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 4
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 4
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "app/app/workout/active.tsx": {
+    "curly": {
+      "count": 3
+    },
+    "eqeqeq": {
+      "count": 9
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 15
+    },
+    "no-console": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 2
+    },
+    "react-hooks/exhaustive-deps": {
+      "count": 2
+    },
+    "react/set-state-in-effect": {
+      "count": 3
+    },
+    "typescript/no-explicit-any": {
+      "count": 6
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 7
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 6
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 1
+    },
+    "unicorn/catch-error-name": {
+      "count": 2
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 2
+    }
+  },
+  "app/app/workout/edit/[id].tsx": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "no-unused-vars": {
+      "count": 1
+    },
+    "quality/no-unknown-returns": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 2
+    }
+  },
+  "app/eslint.config.js": {
+    "typescript/no-require-imports": {
+      "count": 2
+    }
+  },
+  "app/scripts/reset-project.js": {
+    "no-console": {
+      "count": 11
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-require-imports": {
+      "count": 3
+    },
+    "unicorn/prefer-node-protocol": {
+      "count": 3
+    }
+  },
+  "app/src/components/auth/AuthAmbientGlow.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/components/auth/PasswordRequirements.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/AppToastHost.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/AppToastHost.web.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    },
+    "unicorn/prefer-dom-node-append": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/BackButton.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  },
+  "app/src/components/common/ConfirmModal.tsx": {
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/ConfirmModal.web.tsx": {
+    "curly": {
+      "count": 5
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    },
+    "unicorn/prefer-dom-node-append": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/DismissibleBottomSheet.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/src/components/common/EmptyState.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    }
+  },
+  "app/src/components/common/WorkoutCharts.web.tsx": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    },
+    "typescript/consistent-type-imports": {
+      "count": 1
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 1
+    }
+  },
+  "app/src/components/feed/WorkoutFeedCard.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 4
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    }
+  },
+  "app/src/components/history/HistoryJumpBar.tsx": {
+    "curly": {
+      "count": 1
+    }
+  },
+  "app/src/components/history/WorkoutSessionPreview.tsx": {
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    }
+  },
+  "app/src/components/profile/BodyWeightChart.tsx": {
+    "curly": {
+      "count": 1
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "unicorn/prefer-at": {
+      "count": 2
+    }
+  },
+  "app/src/components/profile/TrophyRoom.tsx": {
+    "curly": {
+      "count": 8
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "import/no-namespace": {
+      "count": 2
+    },
+    "unicorn/catch-error-name": {
+      "count": 1
+    }
+  },
+  "app/src/components/ui/AppButton.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  },
+  "app/src/components/ui/Chip.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  },
+  "app/src/components/ui/SectionHeader.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    }
+  },
+  "app/src/components/ui/SplashLoader.tsx": {
+    "typescript/unbound-method": {
+      "count": 4
+    }
+  },
+  "app/src/components/ui/flow-field-background.tsx": {
+    "curly": {
+      "count": 2
+    }
+  },
+  "app/src/components/workout/MinimizedWorkoutBar.tsx": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/src/components/workout/ShareWorkoutSheet.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    }
+  },
+  "app/src/constants/Colors.ts": {
+    "quality/no-known-value-widening": {
+      "count": 1
+    }
+  },
+  "app/src/constants/exerciseCatalog.ts": {
+    "curly": {
+      "count": 3
+    },
+    "quality/no-known-value-widening": {
+      "count": 2
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 3
+    }
+  },
+  "app/src/content/legal/terms-of-service.ts": {
+    "typescript/array-type": {
+      "count": 1
+    }
+  },
+  "app/src/context/ConfirmContext.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/context/PreferencesContext.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 2
+    },
+    "no-console": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/context/ToastContext.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/context/WorkoutContext.tsx": {
+    "curly": {
+      "count": 2
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 7
+    },
+    "no-console": {
+      "count": 2
+    },
+    "react/set-state-in-effect": {
+      "count": 2
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useActiveWorkoutState.ts": {
+    "curly": {
+      "count": 20
+    },
+    "eqeqeq": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 2
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useAthleteHistory.ts": {
+    "curly": {
+      "count": 10
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 2
+    }
+  },
+  "app/src/hooks/useExerciseDetailsData.ts": {
+    "curly": {
+      "count": 5
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "react/set-state-in-effect": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useProfileWorkoutHistory.ts": {
+    "no-console": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useWorkoutComments.ts": {
+    "curly": {
+      "count": 4
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "app/src/hooks/useWorkoutShare.ts": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/i18n/index.ts": {
+    "typescript/no-floating-promises": {
+      "count": 1
+    }
+  },
+  "app/src/i18n/resources.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/authService.ts": {
+    "curly": {
+      "count": 1
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 4
+    },
+    "no-useless-assignment": {
+      "count": 1
+    }
+  },
+  "app/src/services/authSessionStorage.ts": {
+    "curly": {
+      "count": 10
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/authSessionStore.ts": {
+    "curly": {
+      "count": 15
+    },
+    "typescript/no-floating-promises": {
+      "count": 3
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 2
+    }
+  },
+  "app/src/services/authSetup.ts": {
+    "unicorn/prefer-string-replace-all": {
+      "count": 2
+    }
+  },
+  "app/src/services/dataCache.ts": {
+    "curly": {
+      "count": 7
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 1
+    }
+  },
+  "app/src/services/exerciseAdoptionService.ts": {
+    "curly": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/exerciseCatalogService.ts": {
+    "curly": {
+      "count": 3
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
+  "app/src/services/import/hevyCsv.ts": {
+    "curly": {
+      "count": 6
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 6
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 1
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
+  "app/src/services/import/importService.ts": {
+    "curly": {
+      "count": 18
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 4
+    },
+    "no-console": {
+      "count": 7
+    },
+    "no-promise-executor-return": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 2
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 9
+    }
+  },
+  "app/src/services/measurementService.ts": {
+    "curly": {
+      "count": 2
+    },
+    "no-console": {
+      "count": 4
+    },
+    "quality/no-unsafe-dictionary-type": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/src/services/oauthReturn.ts": {
+    "curly": {
+      "count": 17
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/offlineSyncService.ts": {
+    "curly": {
+      "count": 9
+    },
+    "no-console": {
+      "count": 6
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "app/src/services/pendingMutationService.ts": {
+    "curly": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    },
+    "unicorn/numeric-separators-style": {
+      "count": 2
+    }
+  },
+  "app/src/services/profileService.ts": {
+    "curly": {
+      "count": 14
+    },
+    "eqeqeq": {
+      "count": 1
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 3
+    },
+    "quality/no-known-value-widening": {
+      "count": 2
+    },
+    "quality/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/src/services/queryPages.ts": {
+    "curly": {
+      "count": 4
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "app/src/services/sessionRepository.ts": {
+    "curly": {
+      "count": 5
+    },
+    "eqeqeq": {
+      "count": 6
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 6
+    },
+    "no-console": {
+      "count": 2
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-import-type-side-effects": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/signUpDraft.ts": {
+    "no-console": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/socialService.ts": {
+    "curly": {
+      "count": 2
+    },
+    "no-console": {
+      "count": 1
+    },
+    "quality/no-array-filter-map": {
+      "count": 3
+    },
+    "quality/no-known-value-widening": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 4
+    }
+  },
+  "app/src/services/statsService.ts": {
+    "curly": {
+      "count": 13
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "quality/no-chained-type-assertions": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "app/src/services/supabase.ts": {
+    "curly": {
+      "count": 6
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "import/no-namespace": {
+      "count": 1
+    },
+    "no-console": {
+      "count": 3
+    },
+    "quality/no-conditional-empty-object-spread": {
+      "count": 1
+    },
+    "typescript/consistent-type-imports": {
+      "count": 1
+    },
+    "typescript/no-floating-promises": {
+      "count": 1
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 5
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 5
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 13
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    }
+  },
+  "app/src/services/supabaseReadFetch.ts": {
+    "curly": {
+      "count": 1
+    }
+  },
+  "app/src/services/templateService.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/workoutReadModels.ts": {
+    "curly": {
+      "count": 2
+    },
+    "quality/no-array-filter-map": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/services/workoutService.ts": {
+    "curly": {
+      "count": 19
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 3
+    },
+    "no-console": {
+      "count": 6
+    },
+    "no-useless-assignment": {
+      "count": 2
+    },
+    "quality/no-array-filter-map": {
+      "count": 2
+    },
+    "quality/no-chained-type-assertions": {
+      "count": 1
+    },
+    "quality/no-known-value-widening": {
+      "count": 4
+    },
+    "typescript/no-non-null-assertion": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    },
+    "typescript/use-unknown-in-catch-callback-variable": {
+      "count": 3
+    },
+    "unicorn/prefer-string-raw": {
+      "count": 3
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
+  "app/src/utils/authAvatarUrl.ts": {
+    "quality/no-unsafe-dictionary-type": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/utils/authCrypto.native.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "app/src/utils/bodyWeightChart.ts": {
+    "quality/no-known-value-widening": {
+      "count": 2
+    }
+  },
+  "app/src/utils/exerciseImage.ts": {
+    "curly": {
+      "count": 7
+    },
+    "quality/no-known-value-widening": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
+  "app/src/utils/exerciseSearch.ts": {
+    "no-console": {
+      "count": 4
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 5
+    }
+  },
+  "app/src/utils/inputValidation.ts": {
+    "unicorn/prefer-string-replace-all": {
+      "count": 6
+    },
+    "unicorn/prefer-string-slice": {
+      "count": 1
+    }
+  },
+  "app/src/utils/navigation.ts": {
+    "typescript/no-explicit-any": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 1
+    },
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "app/src/utils/personalRecords.ts": {
+    "eqeqeq": {
+      "count": 3
+    },
+    "no-console": {
+      "count": 5
+    }
+  },
+  "app/src/utils/previousPerformance.ts": {
+    "curly": {
+      "count": 4
+    },
+    "eqeqeq": {
+      "count": 4
+    },
+    "no-console": {
+      "count": 5
+    },
+    "typescript/array-type": {
+      "count": 1
+    },
+    "typescript/no-unnecessary-type-assertion": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "app/src/utils/resetPasswordOrigin.ts": {
+    "quality/no-known-value-widening": {
+      "count": 1
+    }
+  },
+  "app/src/utils/shareLinks.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "app/src/utils/shareWorkout.ts": {
+    "import/no-namespace": {
+      "count": 1
+    },
+    "unicorn/prefer-dom-node-append": {
+      "count": 1
+    }
+  },
+  "app/src/utils/trophyRoom.ts": {
+    "curly": {
+      "count": 3
+    },
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/src/utils/username.ts": {
+    "unicorn/prefer-string-replace-all": {
+      "count": 4
+    }
+  },
+  "app/src/utils/uuid.ts": {
+    "unicorn/prefer-string-replace-all": {
+      "count": 1
+    }
+  },
+  "app/src/utils/workoutPreview.ts": {
+    "curly": {
+      "count": 1
+    }
+  },
+  "site/src/app/blog/[slug]/page.tsx": {
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    }
+  },
+  "site/src/components/home/landing-shell.tsx": {
+    "react/purity": {
+      "count": 1
+    }
+  },
+  "site/src/components/ui/cinematic-hero.tsx": {
+    "curly": {
+      "count": 2
+    },
+    "unicorn/consistent-function-scoping": {
+      "count": 1
+    }
+  },
+  "site/src/components/ui/cookie-consent-banner.tsx": {
+    "@nkzw/no-instanceof": {
+      "count": 1
+    },
+    "curly": {
+      "count": 2
+    },
+    "import/consistent-type-specifier-style": {
+      "count": 1
+    },
+    "typescript/array-type": {
+      "count": 2
+    },
+    "unicorn/prefer-at": {
+      "count": 1
+    }
+  },
+  "site/src/components/ui/flow-field-background.tsx": {
+    "curly": {
+      "count": 7
+    },
+    "typescript/array-type": {
+      "count": 1
+    }
+  },
+  "site/src/lib/blog-data.ts": {
+    "typescript/array-type": {
+      "count": 3
+    }
+  },
+  "site/src/lib/cookie-consent.ts": {
+    "quality/no-unsafe-dictionary-type": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "site/src/lib/legal/terms-of-service.ts": {
+    "typescript/array-type": {
+      "count": 1
+    }
+  },
+  "site/src/lib/use-site-language.ts": {
+    "curly": {
+      "count": 3
+    },
+    "no-empty": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "site/src/lib/utils.ts": {
+    "typescript/array-type": {
+      "count": 4
+    }
+  }
+}

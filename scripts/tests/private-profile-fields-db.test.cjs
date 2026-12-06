@@ -157,6 +157,11 @@ test('the additive rollout keeps legacy reads working until the explicit permiss
   const db = await createDb(t);
   const original = (await db.query('select * from profiles order by id')).rows;
   const viewsSql = fs.readFileSync(path.resolve(__dirname, '../../supabase/rollouts/profile_read_views.sql'), 'utf8');
+  const canonical = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261027092100_private_profile_cards.sql'), 'utf8');
+  const viewDefinitions = 'create or replace view public.profile_cards';
+  const sharedSql = sql => sql.slice(sql.indexOf(viewDefinitions)).replace(/\r\n/g, '\n').trimEnd();
+  assert.ok(canonical.includes(viewDefinitions) && viewsSql.includes(viewDefinitions));
+  assert.equal(sharedSql(viewsSql), sharedSql(canonical));
   await db.exec(viewsSql);
   await db.exec(viewsSql);
   await as(db, hidden, async () => {

@@ -91,7 +91,7 @@ test('exercise range changes before the chart mounts keep the newest end pinned'
     '@/context/PreferencesContext': { usePreferences: () => ({ language: 'pt' }) },
     '@/context/WorkoutContext': { useWorkoutContext: () => ({ activeExercises: [], hasActiveWorkout: false }) },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: 'owner' }) },
-    '@/services/workoutService': { getExercisesByIds: async () => [{ id: 'exercise', name: 'Exercise' }] },
+    '@/services/exerciseCatalogService': { getExercisesByIds: async () => [{ id: 'exercise', name: 'Exercise' }] },
     '@/utils/exerciseImage': { getExerciseImageUrl: () => null },
     '@/hooks/useExerciseDetailsData': { useExerciseDetailsData: () => ({ progress, records: null, history: [], isLoadingStats: false }) },
     '@/services/statsService': { formatExerciseAxisDate: date => date, formatExerciseHistoryDate: date => date },

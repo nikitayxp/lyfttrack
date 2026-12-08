@@ -553,7 +553,7 @@
       "count": 1
     },
     "react/set-state-in-effect": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-explicit-any": {
       "count": 6
@@ -569,9 +569,6 @@
     },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 1
-    },
-    "unicorn/catch-error-name": {
-      "count": 2
     },
     "unicorn/prefer-string-slice": {
       "count": 1
@@ -1280,10 +1277,10 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 11
+      "count": 7
     },
     "import/consistent-type-specifier-style": {
-      "count": 2
+      "count": 1
     },
     "no-console": {
       "count": 6
@@ -1304,7 +1301,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 3

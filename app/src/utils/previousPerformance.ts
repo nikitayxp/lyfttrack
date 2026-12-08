@@ -1,4 +1,4 @@
-import type { PreviousExercisePerformanceSet } from '@/services/workoutService';
+import type { PreviousExercisePerformanceSet } from '@/services/exerciseReferences';
 
 function trimWeightLabel(weight: number): string {
   if (Number.isInteger(weight)) {

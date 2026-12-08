@@ -22,7 +22,7 @@ import {
 } from '@/hooks/useActiveWorkoutState';
 import { useWorkoutDraft } from '@/hooks/useWorkoutDraft';
 import type { WorkoutDraft } from '@/services/offlineSyncService';
-import { getPreviousExercisePerformance } from '@/services/workoutService';
+import { getPreviousExercisePerformance } from '@/services/exerciseReferences';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 type ExerciseStopwatchEntry = {

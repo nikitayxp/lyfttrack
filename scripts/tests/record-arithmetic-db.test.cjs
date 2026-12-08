@@ -50,7 +50,8 @@ test('SQL record baselines match JavaScript arithmetic for repeated and fraction
   assert.equal(findPersonalRecordExerciseIds(samples,samples).length,0);
   assert.equal((await service.getUserWorkouts(owner))[0].prCount,0,'repeating a set cannot become a PR through SQL rounding');
   const summaries = (await supabase.rpc('workout_record_summaries',{p_workout_ids:[current]})).data;
-  const references = await service.getExerciseReferenceData(samples.map(sample=>sample.exerciseId),current);
+  const { getExerciseReferenceData } = load('app/src/services/exerciseReferences.ts');
+  const references = await getExerciseReferenceData(samples.map(sample=>sample.exerciseId),current);
   for (const sample of samples) {
     const expected = sample.weight*(1+sample.reps/30);
     assert.equal(summaries.find(row=>row.exercise_id===sample.exerciseId).best_e1rm,expected);

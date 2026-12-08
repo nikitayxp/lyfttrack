@@ -39,7 +39,7 @@ async function setup(t, options = {}) {
       },
       removeItem: async key => { values.delete(key); },
     },
-    '@/services/workoutService': { getPreviousExercisePerformance: options.getPerformance ?? (async () => []) },
+    '@/services/exerciseReferences': { getPreviousExercisePerformance: options.getPerformance ?? (async () => []) },
   }, { Date: options.Date ?? Date, window: options.window, document: options.document });
   const { WorkoutProvider, useWorkoutContext, useWorkoutElapsedSeconds } = load('app/src/context/WorkoutContext.tsx');
   const storage = load('app/src/services/offlineSyncService.ts');

@@ -5,7 +5,7 @@ const createSourceLoader = require('./load-source.cjs');
 function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
   setRequests = [], setsPerWorkout = 60, exposesCount = true,
   embeddedHistory = false, embeddedCount = true, requests = [], transformSet = set => set,
-  viewerId = 'owner', friendship = [], requestsToBeFriends = [], visibility = 'friends',
+  relations = [], viewerId = 'owner', friendship = [], requestsToBeFriends = [], visibility = 'friends',
 } = {}) {
   const workouts = Array.from({ length: 20 }, (_, i) => ({
     id: `w${i}`, user_id: 'owner', name: `Workout ${i}`,
@@ -24,7 +24,7 @@ function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
       getUser: async () => ({ data: { user: { id: viewerId } }, error: null }),
     },
     from(table) {
-      const rowsByTable = { workouts, sets, friends: friendship, friend_requests: requestsToBeFriends, profiles: [{ id: 'owner', visibility }] };
+      const rowsByTable = { workouts, sets, workout_exercises_read: relations, friends: friendship, friend_requests: requestsToBeFriends, profiles: [{ id: 'owner', visibility }] };
       let rows = [...(rowsByTable[table] ?? [])];
       let from = 0, to = 999;
       let countMode;
@@ -214,6 +214,40 @@ test('historical cards and details agree on persisted totals across repeated exe
   }
   assert.equal(card.exerciseGroups.length, 1);
   assert.equal(details.exercises.length, 2);
+});
+
+test('details preserve the order and identity of mixed current and legacy exercise blocks', async () => {
+  const exercise = { id: 'exercise', name: 'Bench Press', name_pt: 'Supino' };
+  const relations = [
+    { workout_id: 'w0', id: 'linked', order: 1, rest_time: 60, notes: 'First block', exercise_id: exercise.id, exercises: exercise },
+    { workout_id: 'w0', id: 'legacy-slot', order: 2, rest_time: 30, exercise_id: exercise.id, exercises: [exercise] },
+    { workout_id: 'w0', id: 'empty', order: 3, rest_time: 30, exercise_id: exercise.id, exercises: exercise },
+  ];
+  const service = setup(1000, undefined, {
+    relations,
+    setsPerWorkout: 5,
+    transformSet: set => ({
+      ...set,
+      side: set.set_number === 3 ? 'left' : undefined,
+      workout_exercise_id: ['linked', 'linked', null, 'orphan', null][set.set_number - 1],
+      exercise_id: set.set_number === 5 ? 'unknown' : exercise.id,
+      set_number: set.set_number < 3 ? 3 - set.set_number : set.set_number,
+    }),
+  });
+  const result = await service.getWorkoutDetails('w0');
+  assert.deepEqual(Array.from(result.exercises, block => [
+    block.id, block.order, block.exercise_name, block.notes, Array.from(block.sets, set => set.id),
+  ]), [
+    ['linked', 1, 'Bench Press', 'First block', ['s00001', 's00000']],
+    ['legacy-slot', 2, 'Bench Press', null, ['s00002']],
+    ['empty', 3, 'Bench Press', null, []],
+    ['orphan', 4, 'Bench Press', null, ['s00003']],
+    [null, 5, 'Unknown exercise', null, ['s00004']],
+  ]);
+  assert.equal(result.exercises[0].rest_time, 60);
+  assert.equal(result.exercises[1].sets[0].side, 'left');
+  assert.equal(result.exercises[0].sets[0].side, 'both');
+  assert.equal(result.totalSets, 5);
 });
 
 test('details give one trophy across repeated exercise blocks, with stable ties', async () => {

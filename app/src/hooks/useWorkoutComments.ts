@@ -1,5 +1,5 @@
 import { getErrorMessage } from '@/services/serviceErrors';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { subscribeAuthSession } from '@/services/authSessionStore';
 import { addComment, getCurrentCommentAuthorProfile, getWorkoutComments } from '@/services/interactionService';
 import type { CommentAuthorProfile, WorkoutCommentWithProfile } from '@/services/interactionService';
@@ -7,86 +7,88 @@ import type { CommentAuthorProfile, WorkoutCommentWithProfile } from '@/services
 const PAGE_SIZE = 50;
 
 type CommentsWorkout = { id: string; name: string; comments_count: number };
+type Comment = WorkoutCommentWithProfile;
+type Thread = {
+  confirmed: Comment[];
+  offset: number;
+  count?: number;
+  hasMore: boolean;
+  request?: { id: symbol; append: boolean };
+  error?: string;
+  pending?: Comment;
+  baseline?: number;
+  hidden?: boolean;
+};
+const EMPTY_THREAD: Thread = { confirmed: [], offset: 0, hasMore: false };
+
+function commentInstant(value = '') {
+  const millis = Date.parse(value);
+  const fraction = /\.(\d+)(?:Z|[+-])/.exec(value)?.[1] ?? '';
+  return Number.isFinite(millis) ? millis * 1000 + Number(fraction.padEnd(6, '0').slice(3, 6)) : 0;
+}
+
+function mergeConfirmed(existing: Comment[], incoming: Comment[]): Comment[] {
+  return [...new Map([...existing, ...incoming].map(row => [row.id, row])).values()]
+    .sort((left, right) => commentInstant(left.created_at) - commentInstant(right.created_at) || left.id.localeCompare(right.id));
+}
 
 export function useWorkoutComments(onPublishError: (message: string) => void) {
   const [selectedWorkout, setSelectedWorkout] = useState<CommentsWorkout | null>(null);
   const [commentInputValue, setCommentInputValue] = useState('');
-  const [sendingByWorkoutId, setSendingByWorkoutId] = useState<Record<string, boolean>>({});
   const selectedWorkoutRef = useRef<CommentsWorkout | null>(null);
   const scopeVersion = useRef(0);
-  const requestId = useRef(0);
-  const activeSends = useRef(new Set<string>());
+  const optimisticSequence = useRef(0);
   const author = useRef<CommentAuthorProfile | null>(null);
   const authorRequest = useRef<Promise<void> | null>(null);
-  const [commentsByWorkoutId, setCommentsByWorkoutId] = useState<Record<string, WorkoutCommentWithProfile[]>>({});
-  const [commentCountByWorkoutId, setCommentCountByWorkoutId] = useState<Record<string, number>>({});
-  const [hasMoreCommentsByWorkoutId, setHasMoreCommentsByWorkoutId] = useState<Record<string, boolean>>({});
-  const [isCommentsLoading, setIsCommentsLoading] = useState(false);
-  const [isLoadingMoreComments, setIsLoadingMoreComments] = useState(false);
-  const [commentsError, setCommentsError] = useState<string | null>(null);
-  const offsets = useRef(new Map<string, number>());
-  const requests = useRef(new Map<string, number>());
-  const pending = useRef(new Set<string>());
-  const latest = useRef(0);
-  const currentComments = useRef(commentsByWorkoutId);
-  useLayoutEffect(() => {
-    currentComments.current = commentsByWorkoutId;
-  }, [commentsByWorkoutId]);
+  const threads = useRef(new Map<string, Thread>());
+  const [snapshot, setSnapshot] = useState<ReadonlyMap<string, Thread>>(() => new Map());
+
+  const publish = useCallback((next: Map<string, Thread>) => {
+    threads.current = next;
+    setSnapshot(next);
+  }, []);
+
+  const setThread = useCallback((id: string, value: Thread) => {
+    publish(new Map(threads.current).set(id, value));
+  }, [publish]);
 
   useEffect(() => () => {
     scopeVersion.current += 1;
-    latest.current += 1;
-    requests.current.clear();
+    threads.current = new Map();
   }, []);
 
   const loadCommentsForWorkout = useCallback(async (workoutId: string, append = false) => {
-    if (append && pending.current.has(workoutId)) {
+    const thread = threads.current.get(workoutId) ?? EMPTY_THREAD;
+    if (append && thread.request) {
       return;
     }
-    const request = ++requestId.current;
-    requests.current.set(workoutId, request);
-    pending.current.add(workoutId);
-    const current = ++latest.current;
-    const offset = append ? offsets.current.get(workoutId) ?? 0 : 0;
-    const existingIds = new Set((currentComments.current[workoutId] ?? []).map(row => row.id));
-    setCommentsError(null);
-    setIsCommentsLoading(!append);
-    setIsLoadingMoreComments(append);
+    const request = { id: Symbol(), append };
+    const offset = append ? thread.offset : 0;
+    const existingIds = new Set(thread.confirmed.map(row => row.id));
+    setThread(workoutId, { ...thread, request, error: undefined, hidden: undefined });
     try {
       const page = await getWorkoutComments(workoutId, { limit: PAGE_SIZE, offset });
-      if (requests.current.get(workoutId) !== request) {
+      const current = threads.current.get(workoutId);
+      if (current?.request?.id !== request.id) {
         return;
       }
-      offsets.current.set(workoutId, offset + page.length);
-      const mergePage = (rows: WorkoutCommentWithProfile[] = []) => [...new Map(
-        (append ? [...rows, ...page] : [...page, ...rows.filter(row => !existingIds.has(row.id))])
-          .map(row => [row.id, row]),
-      ).values()];
-      setCommentsByWorkoutId(previous => ({
-        ...previous,
-        [workoutId]: mergePage(previous[workoutId]),
-      }));
-      setHasMoreCommentsByWorkoutId(previous => ({ ...previous, [workoutId]: page.length > 0 }));
-      if (page.length === 0) {
-        setCommentCountByWorkoutId(previous => ({
-          ...previous,
-          [workoutId]: Math.max(offset, mergePage(currentComments.current[workoutId]).length),
-        }));
-      }
+      const retained = append ? current.confirmed : current.confirmed.filter(row => !existingIds.has(row.id));
+      const confirmed = mergeConfirmed(retained, page);
+      setThread(workoutId, {
+        ...current,
+        confirmed,
+        offset: offset + page.length,
+        hasMore: page.length > 0,
+        count: page.length === 0 ? Math.max(offset, confirmed.length) : current.count,
+        request: undefined,
+      });
     } catch (error) {
-      if (current === latest.current) {
-        setCommentsError(getErrorMessage(error));
-      }
-    } finally {
-      if (requests.current.get(workoutId) === request) {
-        pending.current.delete(workoutId);
-      }
-      if (current === latest.current) {
-        setIsCommentsLoading(false);
-        setIsLoadingMoreComments(false);
+      const current = threads.current.get(workoutId);
+      if (current?.request?.id === request.id) {
+        setThread(workoutId, { ...current, request: undefined, error: getErrorMessage(error) });
       }
     }
-  }, []);
+  }, [setThread]);
 
   const ensureAuthor = useCallback(() => {
     if (author.current || authorRequest.current) {
@@ -105,13 +107,9 @@ export function useWorkoutComments(onPublishError: (message: string) => void) {
   }, []);
 
   const closeCommentsModal = useCallback(() => {
-    latest.current += 1;
     selectedWorkoutRef.current = null;
     setSelectedWorkout(null);
     setCommentInputValue('');
-    setCommentsError(null);
-    setIsCommentsLoading(false);
-    setIsLoadingMoreComments(false);
   }, []);
 
   const openCommentsModal = useCallback((workout: CommentsWorkout) => {
@@ -124,18 +122,11 @@ export function useWorkoutComments(onPublishError: (message: string) => void) {
 
   const resetComments = useCallback(() => {
     scopeVersion.current += 1;
-    requests.current.clear();
-    pending.current.clear();
-    offsets.current.clear();
-    activeSends.current.clear();
     author.current = null;
     authorRequest.current = null;
     closeCommentsModal();
-    setCommentsByWorkoutId({});
-    setCommentCountByWorkoutId({});
-    setHasMoreCommentsByWorkoutId({});
-    setSendingByWorkoutId({});
-  }, [closeCommentsModal]);
+    publish(new Map());
+  }, [closeCommentsModal, publish]);
 
   useEffect(() => {
     let accountId: string | null | undefined;
@@ -150,91 +141,96 @@ export function useWorkoutComments(onPublishError: (message: string) => void) {
 
   const retainWorkoutComments = useCallback((workouts: readonly { id: string }[]) => {
     const ids = new Set(workouts.map(workout => workout.id));
-    const retain = <Value,>(current: Record<string, Value>) =>
-      Object.fromEntries(Object.entries(current).filter(([id]) => ids.has(id)));
-    setCommentsByWorkoutId(retain);
-    setCommentCountByWorkoutId(retain);
-    setHasMoreCommentsByWorkoutId(retain);
-  }, []);
+    const retained = new Map<string, Thread>();
+    for (const [id, thread] of threads.current) {
+      if (ids.has(id)) {
+        retained.set(id, thread);
+      } else if (thread.pending) {
+        retained.set(id, { ...EMPTY_THREAD, pending: thread.pending, hidden: true });
+      }
+    }
+    publish(retained);
+    if (selectedWorkoutRef.current && !ids.has(selectedWorkoutRef.current.id)) {
+      closeCommentsModal();
+    }
+  }, [closeCommentsModal, publish]);
+
+  const removeThread = (id: string) => {
+    const next = new Map(threads.current);
+    next.delete(id);
+    publish(next);
+  };
 
   const sendComment = async () => {
     const workout = selectedWorkoutRef.current;
     const content = commentInputValue.trim();
-    if (!workout || !content || activeSends.current.has(workout.id)) {
+    if (!workout || !content) {
       return;
     }
 
     const workoutId = workout.id;
-    const scope = scopeVersion.current;
-    const optimisticId = 'optimistic-' + ++requestId.current;
+    const thread = threads.current.get(workoutId) ?? EMPTY_THREAD;
+    if (thread.pending) {
+      return;
+    }
+    const optimisticId = 'optimistic-' + ++optimisticSequence.current;
     const profile = author.current;
-    activeSends.current.add(workoutId);
-    setSendingByWorkoutId(current => ({ ...current, [workoutId]: true }));
     setCommentInputValue('');
-    setCommentsByWorkoutId(current => ({
-      ...current,
-      [workoutId]: [...(current[workoutId] ?? []), {
+    setThread(workoutId, {
+      ...thread,
+      baseline: workout.comments_count,
+      pending: {
         id: optimisticId, workout_id: workoutId, user_id: profile?.id ?? 'optimistic-author',
         content, created_at: new Date().toISOString(), profile,
-      }],
-    }));
-    setCommentCountByWorkoutId(current => ({
-      ...current, [workoutId]: (current[workoutId] ?? workout.comments_count) + 1,
-    }));
+      },
+    });
 
     try {
       const saved = await addComment(workoutId, content);
-      if (scope !== scopeVersion.current) {
+      const current = threads.current.get(workoutId);
+      if (current?.pending?.id !== optimisticId) {
         return;
       }
-      const loaded = currentComments.current[workoutId] ?? [];
-      const minimumCount = loaded.filter(comment => comment.id !== optimisticId && comment.id !== saved.id).length + 1;
-      setCommentsByWorkoutId(current => {
-        const comments = current[workoutId];
-        if (!comments) {
-          return current;
-        }
-        const pendingIndex = comments.findIndex(comment => comment.id === optimisticId);
-        if (comments.some(comment => comment.id === saved.id)) {
-          return { ...current, [workoutId]: comments.filter(comment => comment.id !== optimisticId) };
-        }
-        const next = comments.slice();
-        next.splice(pendingIndex < 0 ? next.length : pendingIndex, pendingIndex < 0 ? 0 : 1, { ...saved, profile });
-        return { ...current, [workoutId]: next };
-      });
-      setCommentCountByWorkoutId(current => current[workoutId] === undefined ? current : {
-        ...current, [workoutId]: Math.max(current[workoutId], minimumCount),
-      });
+      if (current.hidden) {
+        removeThread(workoutId);
+        return;
+      }
+      const wasLoaded = current.confirmed.some(row => row.id === saved.id);
+      const confirmed = wasLoaded ? current.confirmed : mergeConfirmed(current.confirmed, [{ ...saved, profile }]);
+      const count = Math.max(confirmed.length, (current.count ?? workout.comments_count) + Number(!wasLoaded));
+      setThread(workoutId, { ...current, confirmed, count, pending: undefined });
       ensureAuthor();
     } catch (error) {
-      if (scope !== scopeVersion.current) {
+      const current = threads.current.get(workoutId);
+      if (current?.pending?.id !== optimisticId) {
         return;
       }
-      setCommentsByWorkoutId(current => current[workoutId] ? {
-        ...current, [workoutId]: current[workoutId].filter(comment => comment.id !== optimisticId),
-      } : current);
-      const minimumCount = (currentComments.current[workoutId] ?? []).filter(comment => comment.id !== optimisticId).length;
-      setCommentCountByWorkoutId(current => current[workoutId] === undefined ? current : {
-        ...current, [workoutId]: Math.max(minimumCount, current[workoutId] - 1),
-      });
-      if (selectedWorkoutRef.current?.id === workoutId) {
-        setCommentInputValue(current => current || content);
-        onPublishError(getErrorMessage(error));
+      if (current.hidden) {
+        removeThread(workoutId);
+        return;
       }
-    } finally {
-      if (scope === scopeVersion.current) {
-        activeSends.current.delete(workoutId);
-        setSendingByWorkoutId(current => ({ ...current, [workoutId]: false }));
+      setThread(workoutId, { ...current, pending: undefined });
+      if (selectedWorkoutRef.current?.id === workoutId) {
+        setCommentInputValue(value => value || content);
+        onPublishError(getErrorMessage(error));
       }
     }
   };
 
+  const thread = selectedWorkout ? snapshot.get(selectedWorkout.id) : undefined;
+  const commentCountByWorkoutId = useMemo(() => Object.fromEntries([...snapshot].flatMap(([id, value]) => {
+    const count = value.count ?? value.baseline;
+    return count === undefined ? [] : [[id, Math.max(count, value.confirmed.length) + Number(Boolean(value.pending))]];
+  })), [snapshot]);
+
   return {
     commentCountByWorkoutId,
-    comments: selectedWorkout ? commentsByWorkoutId[selectedWorkout.id] ?? [] : [],
-    hasMoreComments: Boolean(selectedWorkout && hasMoreCommentsByWorkoutId[selectedWorkout.id]),
-    isCommentsLoading, isLoadingMoreComments, commentsError,
-    isSendingComment: Boolean(selectedWorkout && sendingByWorkoutId[selectedWorkout.id]),
+    comments: thread?.pending ? [...thread.confirmed, thread.pending] : thread?.confirmed ?? [],
+    hasMoreComments: thread?.hasMore ?? false,
+    isCommentsLoading: Boolean(thread?.request && !thread.request.append),
+    isLoadingMoreComments: thread?.request?.append ?? false,
+    commentsError: thread?.error ?? null,
+    isSendingComment: Boolean(thread?.pending),
     selectedWorkoutForComments: selectedWorkout,
     commentInputValue, setCommentInputValue, openCommentsModal, closeCommentsModal,
     sendComment, resetComments, retainWorkoutComments,

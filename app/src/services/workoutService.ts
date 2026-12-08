@@ -7,16 +7,15 @@ import { collectWorkoutCardSamples, composeWorkoutCards } from '@/services/worko
 import type { PublicProfile, RawWorkoutFeedRow, RawWorkoutFeedSetRow, RelationCountRow, WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
-import { workoutReferenceCache, invalidateWorkoutDataCache } from '@/services/dataCache';
-import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
+import { invalidateWorkoutDataCache } from '@/services/dataCache';
+import { projectWorkoutDetailsExercises } from '@/services/workoutDetailsReadModel';
+import type { ExerciseSummary, RawWorkoutDetailsSetRow, WorkoutDetailsExercise } from '@/services/workoutDetailsReadModel';
 import type { Tables } from '@/types/database';
-import { normalizeExerciseIdList, normalizeOptionalId, sanitizeText } from '@/utils/inputValidation';
-import { calculateDurationSeconds, normalizeSetType } from '@/services/workoutSession.types';
+import { normalizeOptionalId, sanitizeText } from '@/utils/inputValidation';
+import { calculateDurationSeconds } from '@/services/workoutSession.types';
 import { normalizeSetSide } from '@/services/workoutSetPreparation';
-import type { WorkoutSetType } from '@/services/workoutSession.types';
 import {
   findWorkoutRecordSets,
-  type PersonalBest,
   type PersonalRecordSetSample,
 } from '@/utils/personalRecords';
 import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
@@ -33,38 +32,6 @@ export type WorkoutMonthBucket = {
   year: number;
   month: number;
   count: number;
-};
-
-export type PreviousExercisePerformanceSet = {
-  setNumber: number | null;
-  weight: number | null;
-  reps: number | null;
-  rir: number | null;
-  setType: WorkoutSetType;
-};
-
-export type WorkoutDetailsSet = Pick<
-  Tables<'sets'>,
-  'id' | 'set_number' | 'weight' | 'reps' | 'rir' | 'workout_exercise_id' | 'exercise_id' | 'side'
-> & {
-  set_type: WorkoutSetType;
-};
-
-export type WorkoutDetailsExercise = {
-  id: string | null;
-  order: number;
-  rest_time: number | null;
-  exercise_id: string;
-  exercise_name: string;
-  name_en: string | null;
-  name_pt: string | null;
-  is_custom: boolean;
-  created_by: string | null;
-  image_url: string | null;
-  muscle_group: string | null;
-  equipment: string | null;
-  notes: string | null;
-  sets: WorkoutDetailsSet[];
 };
 
 export type WorkoutDetails = Pick<
@@ -88,19 +55,9 @@ export type WorkoutDetails = Pick<
 
 // ---------- Helpers ----------
 
-type ExerciseSummary = Pick<
-  ExerciseCatalogItem,
-  'id' | 'name' | 'name_en' | 'name_pt' | 'muscle_group' | 'equipment' | 'is_custom' | 'created_by' | 'image_url'
->;
-
 type RawWorkoutExerciseDetailsRow = Pick<WorkoutExerciseRow, 'id' | 'order' | 'rest_time' | 'exercise_id' | 'notes'> & {
   exercises?: ExerciseSummary | ExerciseSummary[] | null;
 };
-
-type RawWorkoutDetailsSetRow = Pick<
-  Tables<'sets'>,
-  'id' | 'set_number' | 'weight' | 'reps' | 'rir' | 'set_type' | 'workout_exercise_id' | 'exercise_id' | 'side'
->;
 
 type RawWorkoutHistoryRow = RawWorkoutFeedRow & {
   history_sets?: Omit<RawWorkoutFeedSetRow, 'workout_id'>[];
@@ -160,31 +117,6 @@ function resolveEmbeddedObject<T>(value: T | T[] | null | undefined): T | null {
   return value;
 }
 
-function mapWorkoutDetailsSet(raw: RawWorkoutDetailsSetRow): WorkoutDetailsSet {
-  return {
-    id: raw.id,
-    set_number: raw.set_number,
-    weight: raw.weight,
-    reps: raw.reps,
-    rir: raw.rir,
-    set_type: normalizeSetType(raw.set_type),
-    side: normalizeSetSide(raw.side),
-    workout_exercise_id: raw.workout_exercise_id,
-    exercise_id: raw.exercise_id,
-  };
-}
-
-function sortWorkoutDetailsSets(a: WorkoutDetailsSet, b: WorkoutDetailsSet): number {
-  const aNumber = a.set_number ?? Number.MAX_SAFE_INTEGER;
-  const bNumber = b.set_number ?? Number.MAX_SAFE_INTEGER;
-
-  if (aNumber !== bNumber) {
-    return aNumber - bNumber;
-  }
-
-  return a.id.localeCompare(b.id);
-}
-
 async function resolvePrCountsByWorkoutId(
   workouts: Pick<Tables<'workouts'>, 'id' | 'user_id' | 'start_time'>[],
   currentSetsByWorkoutId: Map<string, PersonalRecordSetSample[]>,
@@ -198,37 +130,6 @@ async function resolvePrCountsByWorkoutId(
     counts.set(workout.id, recordSets.length);
   }
   return counts;
-}
-
-export type ExerciseReferenceData = {
-  previousByExerciseId: Record<string, PreviousExercisePerformanceSet[]>;
-  restTimes: Record<string, number>;
-  bests: Record<string, PersonalBest>;
-};
-
-export async function getExerciseReferenceData(exerciseIds: string[], currentWorkoutId: string | null): Promise<ExerciseReferenceData> {
-  const user = await getSessionUserOrThrow();
-  const ids = normalizeExerciseIdList(exerciseIds).sort();
-  if (!ids.length) return {previousByExerciseId: {}, restTimes: {}, bests: {}};
-  return workoutReferenceCache.get(user.id, JSON.stringify([ids, currentWorkoutId]), async () => {
-    const { data, error } = await supabase.rpc('exercise_training_references', {
-      p_exercise_ids: ids, p_excluded_workout_id: normalizeOptionalId(currentWorkoutId) ?? undefined,
-    });
-    if (error) throw new Error(`Unable to load exercise references: ${error.message}`);
-    const result: ExerciseReferenceData = {previousByExerciseId: {}, restTimes: {}, bests: {}};
-    for (const row of (data ?? []) as {exercise_id: string; best_weight: number; best_e1rm: number; rest_time: number | null; last_sets: PreviousExercisePerformanceSet[]}[]) {
-      result.previousByExerciseId[row.exercise_id] = row.last_sets.map(set => ({...set, setType: normalizeSetType(set.setType)}));
-      result.bests[row.exercise_id] = {bestWeight: row.best_weight, bestE1rm: row.best_e1rm};
-      if (row.rest_time !== null) result.restTimes[row.exercise_id] = row.rest_time;
-    }
-    return result;
-  });
-}
-
-export async function getPreviousExercisePerformance(exerciseId: string, currentWorkoutId: string | null): Promise<PreviousExercisePerformanceSet[]> {
-  const id = normalizeOptionalId(exerciseId);
-  if (!id) throw new Error('Exercise id is required to load previous performance.');
-  return (await getExerciseReferenceData([id], currentWorkoutId)).previousByExerciseId[id] ?? [];
 }
 
 async function getFeedParticipantIds(userId: string): Promise<string[]> {
@@ -664,140 +565,7 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
     }
   }
 
-  const setsByWorkoutExerciseId = new Map<string, WorkoutDetailsSet[]>();
-  const legacySetsByExerciseId = new Map<string, WorkoutDetailsSet[]>();
-
-  for (const rawSet of setRows) {
-    const mappedSet = mapWorkoutDetailsSet(rawSet);
-
-    if (mappedSet.workout_exercise_id) {
-      const existingSetGroup = setsByWorkoutExerciseId.get(mappedSet.workout_exercise_id) ?? [];
-      existingSetGroup.push(mappedSet);
-      setsByWorkoutExerciseId.set(mappedSet.workout_exercise_id, existingSetGroup);
-      continue;
-    }
-
-    if (mappedSet.exercise_id) {
-      const legacySetGroup = legacySetsByExerciseId.get(mappedSet.exercise_id) ?? [];
-      legacySetGroup.push(mappedSet);
-      legacySetsByExerciseId.set(mappedSet.exercise_id, legacySetGroup);
-    }
-  }
-
-  const detailsExercises: WorkoutDetailsExercise[] = [];
-  const consumedLegacyExerciseIds = new Set<string>();
-  const usedWorkoutExerciseIds = new Set<string>();
-
-  for (const relation of workoutExercises) {
-    usedWorkoutExerciseIds.add(relation.id);
-
-    const relationSets = [...(setsByWorkoutExerciseId.get(relation.id) ?? [])];
-
-    if (relationSets.length === 0 && !consumedLegacyExerciseIds.has(relation.exercise_id)) {
-      const legacySets = legacySetsByExerciseId.get(relation.exercise_id);
-
-      if (legacySets && legacySets.length > 0) {
-        relationSets.push(...legacySets);
-        consumedLegacyExerciseIds.add(relation.exercise_id);
-      }
-    }
-
-    relationSets.sort(sortWorkoutDetailsSets);
-
-    const exerciseInfo = exerciseInfoById.get(relation.exercise_id);
-    detailsExercises.push({
-      id: relation.id,
-      order: relation.order,
-      rest_time: relation.rest_time,
-      exercise_id: relation.exercise_id,
-      exercise_name: exerciseInfo?.name ?? 'Unknown exercise',
-      name_en: exerciseInfo?.name_en ?? null,
-      name_pt: exerciseInfo?.name_pt ?? null,
-      is_custom: exerciseInfo?.is_custom ?? false,
-      created_by: exerciseInfo?.created_by ?? null,
-      image_url: exerciseInfo?.image_url ?? null,
-      muscle_group: exerciseInfo?.muscle_group ?? null,
-      equipment: exerciseInfo?.equipment ?? null,
-      notes: relation.notes ?? null,
-      sets: relationSets,
-    });
-  }
-
-  let nextOrder =
-    detailsExercises.reduce((maxValue, currentValue) => Math.max(maxValue, currentValue.order), 0) + 1;
-
-  for (const [workoutExerciseId, groupedSets] of setsByWorkoutExerciseId.entries()) {
-    if (usedWorkoutExerciseIds.has(workoutExerciseId)) {
-      continue;
-    }
-
-    groupedSets.sort(sortWorkoutDetailsSets);
-
-    const exerciseId = groupedSets[0]?.exercise_id ?? null;
-
-    if (!exerciseId) {
-      continue;
-    }
-
-    consumedLegacyExerciseIds.add(exerciseId);
-    const exerciseInfo = exerciseInfoById.get(exerciseId);
-
-    detailsExercises.push({
-      id: workoutExerciseId,
-      order: nextOrder,
-      rest_time: null,
-      exercise_id: exerciseId,
-      exercise_name: exerciseInfo?.name ?? 'Unknown exercise',
-      name_en: exerciseInfo?.name_en ?? null,
-      name_pt: exerciseInfo?.name_pt ?? null,
-      is_custom: exerciseInfo?.is_custom ?? false,
-      created_by: exerciseInfo?.created_by ?? null,
-      image_url: exerciseInfo?.image_url ?? null,
-      muscle_group: exerciseInfo?.muscle_group ?? null,
-      equipment: exerciseInfo?.equipment ?? null,
-      notes: null,
-      sets: groupedSets,
-    });
-
-    nextOrder += 1;
-  }
-
-  for (const [exerciseId, groupedSets] of legacySetsByExerciseId.entries()) {
-    if (consumedLegacyExerciseIds.has(exerciseId)) {
-      continue;
-    }
-
-    groupedSets.sort(sortWorkoutDetailsSets);
-
-    const exerciseInfo = exerciseInfoById.get(exerciseId);
-
-    detailsExercises.push({
-      id: null,
-      order: nextOrder,
-      rest_time: null,
-      exercise_id: exerciseId,
-      exercise_name: exerciseInfo?.name ?? 'Unknown exercise',
-      name_en: exerciseInfo?.name_en ?? null,
-      name_pt: exerciseInfo?.name_pt ?? null,
-      is_custom: exerciseInfo?.is_custom ?? false,
-      created_by: exerciseInfo?.created_by ?? null,
-      image_url: exerciseInfo?.image_url ?? null,
-      muscle_group: exerciseInfo?.muscle_group ?? null,
-      equipment: exerciseInfo?.equipment ?? null,
-      notes: null,
-      sets: groupedSets,
-    });
-
-    nextOrder += 1;
-  }
-
-  detailsExercises.sort((a, b) => {
-    if (a.order !== b.order) {
-      return a.order - b.order;
-    }
-
-    return a.exercise_name.localeCompare(b.exercise_name);
-  });
+  const detailsExercises = projectWorkoutDetailsExercises(workoutExercises, setRows, exerciseInfoById);
 
   const allSets = detailsExercises.flatMap((exercise) => exercise.sets);
 

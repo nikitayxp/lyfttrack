@@ -14,7 +14,7 @@ export const CONSENT_STORAGE_KEY = 'lyfttrack.cookie.consent';
 /** Bump when the categories change, so stored consent is re-asked rather than assumed. */
 export const CONSENT_VERSION = 2;
 
-export const CONSENT_UPDATED_EVENT = 'lyfttrack:cookie-consent-updated';
+const CONSENT_UPDATED_EVENT = 'lyfttrack:cookie-consent-updated';
 
 export type ConsentCategory = 'essential' | 'analytics' | 'marketing';
 
@@ -61,13 +61,7 @@ function isConsentPreferences(value: unknown): value is ConsentPreferences {
  * against an older version. Callers must treat null as "no consent given",
  * never as an implicit acceptance.
  */
-export function readStoredConsent(): StoredConsent | null {
-  if (typeof window === 'undefined') {
-    return null;
-  }
-
-  const raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
-
+function parseConsent(raw: string | null): StoredConsent | null {
   if (!raw) {
     return null;
   }
@@ -97,6 +91,58 @@ export function readStoredConsent(): StoredConsent | null {
   }
 }
 
+let previousRaw: string | null | undefined;
+let previousDecision: StoredConsent | null = null;
+let pageDecision: StoredConsent | undefined;
+
+export function readStoredConsent(): StoredConsent | null {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  if (pageDecision) {
+    return pageDecision;
+  }
+
+  let raw: string | null;
+  try {
+    raw = window.localStorage.getItem(CONSENT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+  if (raw !== previousRaw) {
+    previousRaw = raw;
+    previousDecision = parseConsent(raw);
+  }
+  return previousDecision;
+}
+
+export function subscribeToConsent(listener: () => void): () => void {
+  if (typeof window === 'undefined') {
+    return () => {};
+  }
+
+  const onStorage = (event: StorageEvent) => {
+    if (event.key !== CONSENT_STORAGE_KEY && event.key !== null) {
+      return;
+    }
+    try {
+      if (event.storageArea !== window.localStorage) {
+        return;
+      }
+    } catch {
+      return;
+    }
+    pageDecision = undefined;
+    listener();
+  };
+  window.addEventListener('storage', onStorage);
+  window.addEventListener(CONSENT_UPDATED_EVENT, listener);
+  return () => {
+    window.removeEventListener('storage', onStorage);
+    window.removeEventListener(CONSENT_UPDATED_EVENT, listener);
+  };
+}
+
 export function writeConsent(preferences: ConsentPreferences): StoredConsent {
   const record: StoredConsent = {
     version: CONSENT_VERSION,
@@ -105,7 +151,15 @@ export function writeConsent(preferences: ConsentPreferences): StoredConsent {
   };
 
   if (typeof window !== 'undefined') {
-    window.localStorage.setItem(CONSENT_STORAGE_KEY, JSON.stringify(record));
+    const raw = JSON.stringify(record);
+    try {
+      window.localStorage.setItem(CONSENT_STORAGE_KEY, raw);
+      previousRaw = raw;
+      previousDecision = record;
+      pageDecision = undefined;
+    } catch {
+      pageDecision = record;
+    }
     window.dispatchEvent(new CustomEvent(CONSENT_UPDATED_EVENT, { detail: record }));
   }
 

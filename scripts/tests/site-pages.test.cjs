@@ -49,12 +49,19 @@ test('English legal documents keep their language when switching documents or re
 
 test('cookie consent follows language changes and essential-only never enables optional categories', async t => {
   const values = new Map();
+  const listeners = new Map();
   const window = {
     localStorage: { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) },
-    addEventListener() {}, removeEventListener() {}, dispatchEvent() {},
+    addEventListener(name, listener) {
+      const callbacks = listeners.get(name) ?? new Set();
+      callbacks.add(listener);
+      listeners.set(name, callbacks);
+    },
+    removeEventListener: (name, listener) => listeners.get(name)?.delete(listener),
+    dispatchEvent: event => listeners.get(event.type)?.forEach(listener => listener(event)),
   };
   const document = { documentElement: {} };
-  const load = loadSite({ window, document, CustomEvent: class {} });
+  const load = loadSite({ window, document, CustomEvent: class { constructor(type) { this.type = type; } } });
   const { SiteLanguageProvider, useSiteLanguage } = load('site/src/lib/use-site-language.ts');
   const { CookieConsentBanner } = load('site/src/components/ui/cookie-consent-banner.tsx');
   let changeLanguage;
@@ -72,7 +79,63 @@ test('cookie consent follows language changes and essential-only never enables o
   assert.ok(essential);
   await act(async () => essential.props.onClick());
   assert.equal(tree.root.findAllByProps({ role: 'dialog' }).length, 0);
-  assert.deepEqual(JSON.parse(values.get('lyfttrack.cookie.consent')).preferences, { essential: true, analytics: false, marketing: false });
+  const key = 'lyfttrack.cookie.consent';
+  const record = JSON.parse(values.get(key));
+  assert.deepEqual(record.preferences, { essential: true, analytics: false, marketing: false });
+  await act(async () => {
+    values.set(key, JSON.stringify({ ...record, version: 1 }));
+    window.dispatchEvent({ type: 'storage', key, storageArea: window.localStorage });
+  });
+  assert.equal(tree.root.findByProps({ role: 'dialog' }).props['aria-label'], 'Cookie consent');
+  await act(async () => {
+    values.set(key, JSON.stringify(record));
+    window.dispatchEvent({ type: 'storage', key, storageArea: window.localStorage });
+  });
+  assert.equal(tree.root.findAllByProps({ role: 'dialog' }).length, 0);
+});
+
+test('cookie consent stays usable for this page when browser storage is blocked', () => {
+  const window = {
+    get localStorage() { throw new Error('Storage blocked'); },
+    dispatchEvent() {},
+  };
+  const api = loadSite({ window, CustomEvent: class {} })('site/src/lib/cookie-consent.ts');
+  assert.equal(api.hasConsent('analytics'), false);
+  assert.equal(api.hasConsent('marketing'), false);
+  api.writeConsent(api.ESSENTIAL_ONLY);
+  assert.equal(api.readStoredConsent()?.preferences.essential, true);
+  assert.equal(api.hasConsent('analytics'), false);
+});
+
+test('session storage events do not restore an outdated optional consent choice', () => {
+  const values = new Map();
+  const handlers = new Map();
+  const storage = {
+    getItem: key => values.get(key) ?? null,
+    setItem() { throw new Error('Storage quota'); },
+  };
+  const window = {
+    localStorage: storage,
+    addEventListener: (type, handler) => handlers.set(type, handler),
+    removeEventListener: type => handlers.delete(type),
+    dispatchEvent() {},
+  };
+  const api = loadSite({ window, CustomEvent: class {} })('site/src/lib/cookie-consent.ts');
+  values.set(api.CONSENT_STORAGE_KEY, JSON.stringify({
+    version: api.CONSENT_VERSION, decidedAt: '2026-10-19T12:00:00Z', preferences: api.ACCEPT_ALL,
+  }));
+  assert.equal(api.hasConsent('analytics'), true);
+  let updates = 0;
+  const unsubscribe = api.subscribeToConsent(() => { updates++; });
+  api.writeConsent(api.ESSENTIAL_ONLY);
+  handlers.get('storage')({ key: null, storageArea: {} });
+  assert.equal(api.hasConsent('analytics'), false);
+  assert.equal(updates, 0);
+  values.delete(api.CONSENT_STORAGE_KEY);
+  handlers.get('storage')({ key: null, storageArea: storage });
+  assert.equal(api.readStoredConsent(), null);
+  assert.equal(updates, 1);
+  unsubscribe();
 });
 
 test('the initial site language comes from the requested URL and ignores a supplied language header', () => {

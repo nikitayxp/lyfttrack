@@ -2,15 +2,13 @@
 
 import Link from 'next/link';
 import { BLOG_POSTS } from '@/lib/blog-data';
+import { presentBlogPost } from '@/lib/blog-presentation';
 import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
 export default function BlogPage() {
   const [language] = useSiteLanguage();
   const isPortuguese = language === 'pt';
-  const tags = isPortuguese
-    ? { Training: 'Treino', Programming: 'Planeamento', Product: 'Produto' }
-    : { Training: 'Training', Programming: 'Programming', Product: 'Product' };
 
   return (
     <main className="mx-auto min-h-screen max-w-5xl px-5 py-8 text-white sm:px-8 sm:py-12">
@@ -34,17 +32,20 @@ export default function BlogPage() {
         </p>
       </header>
       <div className="grid gap-5 md:grid-cols-3">
-        {BLOG_POSTS.map((post) => (
-          <article key={post.slug} className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-            <p className="text-xs font-semibold text-blue-400">{tags[post.tag]} · {post.readTimeMinutes} {isPortuguese ? 'min de leitura' : 'min read'}</p>
-            <h2 className="mt-5 text-xl font-bold leading-snug">
-              <Link href={siteLanguageHref(`/blog/${post.slug}`, language)} className="rounded hover:text-blue-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
-                {post.title[language]}
-              </Link>
-            </h2>
-            <p className="mt-4 text-sm leading-relaxed text-white/60">{post.excerpt[language]}</p>
-          </article>
-        ))}
+        {BLOG_POSTS.map((post) => {
+          const article = presentBlogPost(post, language);
+          return (
+            <article key={post.slug} className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
+              <p className="text-xs font-semibold text-blue-400">{article.category} · {article.readingTime}</p>
+              <h2 className="mt-5 text-xl font-bold leading-snug">
+                <Link href={article.href} className="rounded hover:text-blue-300 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-400">
+                  {article.title}
+                </Link>
+              </h2>
+              <p className="mt-4 text-sm leading-relaxed text-white/60">{article.excerpt}</p>
+            </article>
+          );
+        })}
       </div>
     </main>
   );

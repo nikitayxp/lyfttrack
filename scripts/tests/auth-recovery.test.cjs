@@ -6,7 +6,7 @@ const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-async function setup(t, { route = 'reset-password', params = {}, verificationError = null, language = 'pt', returnUrl, platform = 'web', recoveryRequest = async () => ({ error: null }), controlledTimers = false } = {}) {
+async function setup(t, { route = 'reset-password', params = {}, verificationError = null, language = 'pt', returnUrl, platform = 'web', recoveryRequest = async () => ({ error: null }), controlledTimers = false, verifyCode } = {}) {
   const recoveryRequests = [];
   const timers = [];
   const verifications = [];
@@ -38,7 +38,7 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
     '@/services/signUpDraft': { loadSignUpDraft: async () => null, saveSignUpDraft: async () => {} },
     '@/services/supabase': { getPasswordResetRedirectTo: () => 'https://app.example.test/reset-password', updateRecoveredPassword: async (verifiedSession, password) => { updates.push({ userId: verifiedSession.user.id, password }); }, supabase: { auth: {
       resetPasswordForEmail: async (...args) => { recoveryRequests.push(args); return recoveryRequest(...args); },
-      verifyOtp: async value => { verifications.push(value); if (!verificationError) session = { user: { id: 'test-user' } }; return { data: { session }, error: verificationError }; },
+      verifyOtp: async value => { verifications.push(value); if (verifyCode) return verifyCode(value); if (!verificationError) session = { user: { id: 'test-user' } }; return { data: { session }, error: verificationError }; },
       exchangeCodeForSession: async code => { exchanges.push(code); if (!verificationError) session = { user: { id: 'test-user' } }; return { data: { session, user: session?.user }, error: verificationError }; },
       getSession: async () => { const snapshot = session; if (switchOnSessionRead) { switchOnSessionRead = false; session = { user: { id: 'different-account' } }; } return { data: { session: snapshot }, error: null }; },
       updateUser: async value => { assert.ok(session, 'password updates require a verified recovery session'); updates.push({ userId: session.user.id, ...value }); return { error: null }; },
@@ -54,6 +54,10 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
   return { get tree() { return tree; }, translate, verifications, exchanges, updates, alerts, browserWindow, routeUpdates, recoveryRequests, timers,
     async input(key, value) { await act(async () => tree.root.findByProps({ accessibilityLabel: translate(key) }).props.onChangeText(value)); },
     async press(key) { const button = tree.root.findAllByType('Action').find(button => button.props.label === translate(key)); assert.ok(button, 'Missing action: '+key); await act(async () => button.props.onPress()); },
+    async pressTwice(key) {
+      const button = tree.root.findAllByType('Action').find(node => node.props.label === translate(key));
+      await act(async () => { button.props.onPress(); button.props.onPress(); });
+    },
     async remount() { await act(async () => tree.unmount()); await act(async () => { tree = create(React.createElement(Screen)); }); },
     switchAccount(userId) { session = { user: { id: userId } }; },
     switchDuringNextSessionRead() { switchOnSessionRead = true; },
@@ -257,4 +261,30 @@ test('leaving recovery during a pending request does not start a late cooldown t
   await act(async () => app.tree.unmount());
   await act(async () => resolveRequest({ error: null }));
   assert.equal(app.timers.length, 0);
+});
+
+test('numeric recovery sends a single verification when the button is activated twice', async t => {
+  const request = Promise.withResolvers();
+  const app = await setup(t, { verifyCode: () => request.promise });
+  await app.input('auth.resetPassword.emailLabel', 'test@example.test');
+  await app.input('auth.resetPassword.codeLabel', '123456');
+  await app.pressTwice('auth.resetPassword.verifyCodeAction');
+  assert.equal(app.verifications.length, 1);
+  await act(async () => request.resolve({ data: { session: null }, error: null }));
+  assert.equal(app.tree.root.findAllByProps({ accessibilityLabel: app.translate('auth.resetPassword.newPasswordLabel') }).length, 0);
+});
+
+test('numeric recovery releases a failed network attempt so the code can be retried', async t => {
+  let attempts = 0;
+  const app = await setup(t, { verifyCode: async () => {
+    if (++attempts === 1) throw Error('Offline');
+    return { data: { session: { user: { id: 'test-user' } } }, error: null };
+  } });
+  await app.input('auth.resetPassword.emailLabel', 'test@example.test');
+  await app.input('auth.resetPassword.codeLabel', '123456');
+  await app.press('auth.resetPassword.verifyCodeAction');
+  assert.ok(app.alerts.some(args => args[3] === 'error'));
+  await app.press('auth.resetPassword.verifyCodeAction');
+  assert.equal(app.verifications.length, 2);
+  assert.ok(app.tree.root.findByProps({ accessibilityLabel: app.translate('auth.resetPassword.newPasswordLabel') }));
 });

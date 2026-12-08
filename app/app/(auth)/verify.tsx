@@ -17,7 +17,7 @@ import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
 import { AppButton } from '@/components/ui/AppButton';
 import { useAppToast } from '@/context/ToastContext';
 import { clearSignUpDraft } from '@/services/signUpDraft';
-import { supabase } from '@/services/supabase';
+import { useEmailCodeVerification } from '@/hooks/useEmailCodeVerification';
 import { goBack } from '@/utils/navigation';
 import { showAlert } from '@/utils/showAlert';
 
@@ -40,7 +40,7 @@ export default function VerifyScreen() {
 
   const [email, setEmail] = useState(routeEmail);
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { verifying: loading, verifyEmailCode } = useEmailCodeVerification('signup');
 
   // Persist email so user can return after closing the app
   useEffect(() => {
@@ -70,34 +70,18 @@ export default function VerifyScreen() {
     await clearSignUpDraft();
   }
 
-  async function handleVerify() {
-    const normalizedEmail = email.trim().toLowerCase();
-    const normalizedCode = code.trim();
-
-    if (!normalizedEmail || !normalizedCode) {
-      showAlert(showToast, t('auth.verify.missingDataTitle'), t('auth.verify.missingDataDescription'), 'error');
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: normalizedCode,
-        type: 'signup',
-      });
-
-      if (error) {
+  function handleVerify() {
+    return verifyEmailCode(email, code, reason => {
+      if (reason === 'missing') {
+        showAlert(showToast, t('auth.verify.missingDataTitle'), t('auth.verify.missingDataDescription'), 'error');
+      } else {
         showAlert(showToast, t('auth.verify.invalidCodeTitle'), t('auth.verify.invalidCodeDescription'), 'error');
-        return;
       }
-
+    },
+    async () => {
       await clearStoredEmail();
       router.replace('/(auth)/onboarding' as any);
-    } finally {
-      setLoading(false);
-    }
+    });
   }
 
   return (

@@ -1,15 +1,18 @@
 "use client";
 
-import { startTransition, useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
   ACCEPT_ALL,
   ESSENTIAL_ONLY,
   readStoredConsent,
+  subscribeToConsent,
   writeConsent,
   type ConsentPreferences,
 } from '@/lib/cookie-consent';
 import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
+
+const getServerConsent = () => undefined;
 
 export const OPEN_COOKIE_PREFERENCES_EVENT = 'lyfttrack:open-cookie-preferences';
 
@@ -51,38 +54,24 @@ export function CookieConsentBanner() {
   const [language] = useSiteLanguage();
   const copy = COPY[language];
   const panelRef = useRef<HTMLDialogElement>(null);
-  const [isBannerVisible, setIsBannerVisible] = useState(false);
+  const decision = useSyncExternalStore(subscribeToConsent, readStoredConsent, getServerConsent);
+  const isBannerVisible = decision === null;
   const [isPanelOpen, setIsPanelOpen] = useState(false);
   const [draft, setDraft] = useState<ConsentPreferences>(ESSENTIAL_ONLY);
 
-  useEffect(() => {
-    const stored = readStoredConsent();
-
-    startTransition(() => {
-      if (stored) {
-        setDraft(stored.preferences);
-        return;
-      }
-
-      setIsBannerVisible(true);
-    });
+  const openPreferences = useCallback(() => {
+    setDraft(readStoredConsent()?.preferences ?? ESSENTIAL_ONLY);
+    setIsPanelOpen(true);
   }, []);
 
   useEffect(() => {
-    function handleOpenRequest() {
-      setDraft(readStoredConsent()?.preferences ?? ESSENTIAL_ONLY);
-      setIsPanelOpen(true);
-    }
-
-    window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, handleOpenRequest);
-    return () => window.removeEventListener(OPEN_COOKIE_PREFERENCES_EVENT, handleOpenRequest);
-  }, []);
+    window.addEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences);
+    return () => window.removeEventListener(OPEN_COOKIE_PREFERENCES_EVENT, openPreferences);
+  }, [openPreferences]);
 
   const decide = useCallback((preferences: ConsentPreferences) => {
     writeConsent(preferences);
-    setDraft(preferences);
     setIsPanelOpen(false);
-    setIsBannerVisible(false);
   }, []);
 
   useEffect(() => {
@@ -135,7 +124,7 @@ export function CookieConsentBanner() {
               </button>
               <button
                 type="button"
-                onClick={() => setIsPanelOpen(true)}
+                onClick={openPreferences}
                 className="inline-flex h-10 items-center justify-center rounded-xl border border-white/10 bg-white/5 px-4 text-sm font-semibold text-white/70 transition-all hover:bg-white/10 hover:text-white"
               >
                 {copy.settings}

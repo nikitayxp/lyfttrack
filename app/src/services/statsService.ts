@@ -507,44 +507,6 @@ export async function getExerciseWorkoutHistory(exerciseId: string, options?: {l
   return [...entriesByWorkout.values()];
 }
 
-export async function getWeeklyTrainingHours(localeTag?: string): Promise<{ weekLabel: string; hours: number; workouts: number }[]> {
-  const user = await getSessionUserOrThrow();
-  const weeksBack = 12;
-  const sinceIso = new Date(Date.now() - weeksBack * 7 * 24 * 60 * 60 * 1000).toISOString();
-
-  const data = await loadAllRows(() => supabase
-    .from('workouts')
-    .select('id, start_time, end_time')
-    .eq('user_id', user.id)
-    .not('end_time', 'is', null)
-    .gte('start_time', sinceIso),
-    'Unable to load weekly training hours'
-  );
-
-  const rows = (data as WorkoutRef[] | null) ?? [];
-  const weekMap = new Map<string, { hours: number; workouts: number }>();
-
-  for (const row of rows) {
-    if (!row.start_time || !row.end_time) continue;
-    const d = new Date(row.start_time);
-    if (!Number.isFinite(d.getTime())) continue;
-    const weekKey = getWeekStartKey(d);
-    const minutes = getWorkoutDurationMinutes(row.start_time, row.end_time);
-    const cur = weekMap.get(weekKey) ?? { hours: 0, workouts: 0 };
-    cur.hours += minutes / 60;
-    cur.workouts += 1;
-    weekMap.set(weekKey, cur);
-  }
-
-  return [...weekMap.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([weekKey, val]) => ({
-      weekLabel: formatProgressLabel(weekKey, localeTag),
-      hours: Number(val.hours.toFixed(1)),
-      workouts: val.workouts,
-    }));
-}
-
 export type WeeklyDashboardMetric = 'duration' | 'volume' | 'reps';
 
 export type WeeklyDashboardPoint = {

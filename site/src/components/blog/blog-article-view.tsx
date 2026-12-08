@@ -2,25 +2,16 @@
 
 import { useMemo } from 'react';
 import Link from 'next/link';
-import type { BlogPost, LanguageCode } from '@/lib/blog-data';
+import type { BlogPost } from '@/lib/blog-data';
+import { presentBlogPost } from '@/lib/blog-presentation';
 import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
-function formatDate(value: string, language: LanguageCode): string {
-  return new Date(value).toLocaleDateString(language === 'pt' ? 'pt-PT' : 'en-US', {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-}
-
 export function BlogArticleView({ post }: { post: BlogPost }) {
   const [language, setLanguage] = useSiteLanguage();
-  const localizedTitle = post.title[language];
-  const localizedExcerpt = post.excerpt[language];
+  const article = presentBlogPost(post, language);
 
   const backLabel = language === 'pt' ? 'Voltar aos artigos' : 'Back to articles';
-  const readLabel = language === 'pt' ? 'min de leitura' : 'min read';
 
   const sectionRows = useMemo(() => {
     return post.sections.map((section) => ({
@@ -58,10 +49,10 @@ export function BlogArticleView({ post }: { post: BlogPost }) {
 
       <main className="article-main">
         <p className="article-meta">
-          {post.tag} · {formatDate(post.publishedAt, language)} · {post.readTimeMinutes} {readLabel}
+          {article.category} · {article.publishedOn} · {article.readingTime}
         </p>
-        <h1 className="article-title">{localizedTitle}</h1>
-        <p className="article-lead">{localizedExcerpt}</p>
+        <h1 className="article-title">{article.title}</h1>
+        <p className="article-lead">{article.excerpt}</p>
 
         <div className="article-content">
           {sectionRows.map((section) => (

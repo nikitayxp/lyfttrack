@@ -109,7 +109,16 @@ test('dashboard totals do not silently stop after 1000 sets', async () => {
 test('muscle totals, weekly duration and history include all pages', async () => {
     const { stats } = setup({ count: 1201, oneWorkoutPerSet: true });
     assert.equal((await stats.getWeeklyVolumeByMuscle()).reduce((n, p) => n + p.sets, 0), 1201);
-    assert.equal((await stats.getWeeklyTrainingHours()).reduce((n, p) => n + p.workouts, 0), 1201);
+    const pt = (await stats.getWeeklyDashboardMetrics('pt-PT'))[0];
+    const en = (await stats.getWeeklyDashboardMetrics('en-US'))[0];
+    for (const point of [pt, en]) {
+        assert.equal(point.workouts, 1201);
+        assert.equal(point.durationMinutes, 72060);
+        assert.equal(point.volumeKg, 24002);
+        assert.equal(point.repsTotal, 2402);
+    }
+    assert.equal(pt.weekKey, en.weekKey);
+    assert.notEqual(pt.weekLabel, en.weekLabel);
     assert.equal((await stats.getExerciseWorkoutHistory('first')).length, 1200);
 });
 test('a later page failure rejects instead of presenting incomplete statistics', async () => {

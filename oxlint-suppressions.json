@@ -1198,7 +1198,7 @@
   },
   "app/src/services/statsService.ts": {
     "curly": {
-      "count": 12
+      "count": 10
     },
     "import/consistent-type-specifier-style": {
       "count": 2
@@ -1207,7 +1207,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 4
     }
   },
   "app/src/services/supabase.ts": {

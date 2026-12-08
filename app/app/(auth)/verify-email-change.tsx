@@ -15,7 +15,7 @@ import { ACTIVE_OPACITY, Radius, Spacing } from '@/constants/Styles';
 import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
 import { AppButton } from '@/components/ui/AppButton';
 import { useAppToast } from '@/context/ToastContext';
-import { supabase } from '@/services/supabase';
+import { useEmailCodeVerification } from '@/hooks/useEmailCodeVerification';
 import { goBack } from '@/utils/navigation';
 import { showAlert } from '@/utils/showAlert';
 
@@ -37,7 +37,7 @@ export default function VerifyEmailChangeScreen() {
 
   const [newEmail, setNewEmail] = useState(routeEmail);
   const [code, setCode] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { verifying: loading, verifyEmailCode } = useEmailCodeVerification('email_change');
   const [isDone, setIsDone] = useState(false);
 
   useEffect(() => {
@@ -46,33 +46,15 @@ export default function VerifyEmailChangeScreen() {
     }
   }, [routeEmail]);
 
-  async function handleVerifyCode() {
-    const normalizedEmail = newEmail.trim().toLowerCase();
-    const normalizedCode = code.trim();
-
-    if (!normalizedEmail || !normalizedCode) {
-      showAlert(showToast, t('auth.verifyEmailChange.title'), t('auth.verifyEmailChange.missingFields'), 'error');
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const { error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: normalizedCode,
-        type: 'email_change',
-      });
-
-      if (error) {
+  function handleVerifyCode() {
+    return verifyEmailCode(newEmail, code, reason => {
+      if (reason === 'missing') {
+        showAlert(showToast, t('auth.verifyEmailChange.title'), t('auth.verifyEmailChange.missingFields'), 'error');
+      } else {
         showAlert(showToast, t('auth.verifyEmailChange.invalidCodeTitle'), t('auth.verifyEmailChange.invalidCodeDescription'), 'error');
-        return;
       }
-
-      setIsDone(true);
-    } finally {
-      setLoading(false);
-    }
+    },
+    () => setIsDone(true));
   }
 
   if (isDone) {

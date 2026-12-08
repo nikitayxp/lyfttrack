@@ -149,156 +149,86 @@ function toErrorCode(error: unknown): string | null {
   return null;
 }
 
-export async function searchUsers(query: string): Promise<SocialSearchResult[]> {
-  const user = await getSessionUserOrThrow();
-  const normalizedQuery = normalizeSearchTerm(query);
-
-  if (normalizedQuery.length < 2) {
-    return [];
-  }
-
-  const pattern = buildSearchPattern(normalizedQuery);
-
-  const { data: users, error: usersError } = await supabase
+async function readAthleteCards(userId: string, {
+  term = '',
+  limit,
+  recentFirst = false,
+  errorMessage,
+}: {
+  term?: string;
+  limit: number | null;
+  recentFirst?: boolean;
+  errorMessage: string;
+}): Promise<SocialSearchResult[]> {
+  let query = supabase
     .from('profile_cards')
     .select('id, username, full_name, avatar_url')
-    .or(`username.ilike.${pattern},full_name.ilike.${pattern}`)
-    .neq('id', user.id)
-    .order('username', { ascending: true })
-    .limit(20);
+    .neq('id', userId)
+    .order('username', { ascending: true });
 
-  if (usersError) {
-    throw new Error(`Unable to search users: ${usersError.message}`);
+  if (term) {
+    const pattern = buildSearchPattern(term);
+    query = query.or(`username.ilike.${pattern},full_name.ilike.${pattern}`);
+  }
+  if (limit !== null) {
+    query = query.limit(limit);
   }
 
-  const candidates = users ?? [];
-
-  if (candidates.length === 0) {
+  const { data, error } = await query;
+  if (error) {
+    throw new Error(`${errorMessage}: ${error.message}`);
+  }
+  if (!data?.length) {
     return [];
   }
-
-  const relationByUserId = await getRelationsByUserIds(
-    user.id,
-    candidates.map((candidate) => candidate.id)
-  );
-
-  return candidates.map((candidate) => ({
+  const candidateIds = data.map(candidate => candidate.id);
+  const [relations, recentIds] = await Promise.all([
+    getRelationsByUserIds(userId, candidateIds),
+    recentFirst ? getActiveUserIdsByRecentWorkouts(candidateIds) : [],
+  ]);
+  const cards = data.map((candidate): SocialSearchResult => ({
     ...candidate,
-    relation: relationByUserId.get(candidate.id) ?? 'none',
+    relation: relations.get(candidate.id) ?? 'none',
   }));
+  if (recentIds.length === 0) {
+    return cards;
+  }
+  const recentOrder = new Map(recentIds.map((id, index) => [id, index]));
+  return cards.sort((left, right) =>
+    (recentOrder.get(left.id) ?? Number.MAX_SAFE_INTEGER) - (recentOrder.get(right.id) ?? Number.MAX_SAFE_INTEGER)
+    || left.username.localeCompare(right.username)
+  );
+}
+
+export async function searchUsers(query: string): Promise<SocialSearchResult[]> {
+  const user = await getSessionUserOrThrow();
+  const term = normalizeSearchTerm(query);
+  if (term.length < 2) {
+    return [];
+  }
+  return readAthleteCards(user.id, { term, limit: 20, errorMessage: 'Unable to search users' });
 }
 
 export async function getActiveUsers(query = '', limit: number | null = null): Promise<SocialSearchResult[]> {
   const user = await getSessionUserOrThrow();
-  const normalizedQuery = normalizeSearchTerm(query);
-
-  if (normalizedQuery.length === 0) {
+  const term = normalizeSearchTerm(query);
+  if (!term) {
     return [];
   }
-
-  const safeLimit = limit === null ? null : normalizeResultLimit(limit, 60);
-  const pattern = buildSearchPattern(normalizedQuery);
-
-  let profilesQuery = supabase
-    .from('profile_cards')
-    .select('id, username, full_name, avatar_url')
-    .neq('id', user.id)
-    .or(`username.ilike.${pattern},full_name.ilike.${pattern}`)
-    .order('username', { ascending: true });
-
-  if (safeLimit !== null) {
-    profilesQuery = profilesQuery.limit(safeLimit);
-  }
-
-  const { data: profiles, error: profilesError } = await profilesQuery;
-
-  if (profilesError) {
-    throw new Error(`Unable to load active user profiles: ${profilesError.message}`);
-  }
-
-  const candidates = profiles ?? [];
-
-  if (candidates.length === 0) {
-    return [];
-  }
-
-  const relationByUserId = await getRelationsByUserIds(
-    user.id,
-    candidates.map((candidate) => candidate.id)
-  );
-
-  const results = candidates.map((candidate) => ({
-    ...candidate,
-    relation: relationByUserId.get(candidate.id) ?? 'none',
-  }));
-
-  const recentActiveUserIds = await getActiveUserIdsByRecentWorkouts(candidates.map(candidate => candidate.id));
-
-  if (recentActiveUserIds.length === 0) {
-    return results;
-  }
-
-  const recentIndexByUserId = new Map(recentActiveUserIds.map((id, index) => [id, index]));
-
-  return results.sort((a, b) => {
-    const aIndex = recentIndexByUserId.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const bIndex = recentIndexByUserId.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-
-    if (aIndex !== bIndex) {
-      return aIndex - bIndex;
-    }
-
-    return a.username.localeCompare(b.username);
+  return readAthleteCards(user.id, {
+    term,
+    limit: limit === null ? null : normalizeResultLimit(limit, 60),
+    recentFirst: true,
+    errorMessage: 'Unable to load active user profiles',
   });
 }
 
 export async function getAllAthletes(limit: number | null = null): Promise<SocialSearchResult[]> {
   const user = await getSessionUserOrThrow();
-  const safeLimit = normalizeResultLimit(limit, 120);
-
-  const { data: profiles, error: profilesError } = await supabase
-    .from('profile_cards')
-    .select('id, username, full_name, avatar_url')
-    .neq('id', user.id)
-    .order('username', { ascending: true })
-    .limit(safeLimit);
-
-  if (profilesError) {
-    throw new Error(`Unable to load athletes: ${profilesError.message}`);
-  }
-
-  const candidates = profiles ?? [];
-
-  if (candidates.length === 0) {
-    return [];
-  }
-
-  const candidateIds = candidates.map(candidate => candidate.id);
-  const [relationByUserId, recentActiveUserIds] = await Promise.all([
-    getRelationsByUserIds(user.id, candidateIds),
-    getActiveUserIdsByRecentWorkouts(candidateIds),
-  ]);
-
-  const results = candidates.map((candidate) => ({
-    ...candidate,
-    relation: relationByUserId.get(candidate.id) ?? 'none',
-  }));
-
-  if (recentActiveUserIds.length === 0) {
-    return results;
-  }
-
-  const recentIndexByUserId = new Map(recentActiveUserIds.map((id, index) => [id, index]));
-
-  return results.sort((a, b) => {
-    const aIndex = recentIndexByUserId.get(a.id) ?? Number.MAX_SAFE_INTEGER;
-    const bIndex = recentIndexByUserId.get(b.id) ?? Number.MAX_SAFE_INTEGER;
-
-    if (aIndex !== bIndex) {
-      return aIndex - bIndex;
-    }
-
-    return a.username.localeCompare(b.username);
+  return readAthleteCards(user.id, {
+    limit: normalizeResultLimit(limit, 120),
+    recentFirst: true,
+    errorMessage: 'Unable to load athletes',
   });
 }
 

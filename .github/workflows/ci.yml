@@ -56,5 +56,7 @@ jobs:
         working-directory: site
       - if: matrix.workspace == 'app'
         run: npm run build:web --workspace=app
+      - if: matrix.workspace == 'app'
+        run: node scripts/verify-web-cache.cjs
       - if: matrix.workspace == 'site'
         run: npm run build --workspace=site

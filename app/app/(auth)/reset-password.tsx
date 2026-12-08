@@ -15,6 +15,7 @@ import { ACTIVE_OPACITY, Radius, Spacing } from '@/constants/Styles';
 import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
 import { AppButton } from '@/components/ui/AppButton';
 import { useAppToast } from '@/context/ToastContext';
+import { useEmailCodeVerification } from '@/hooks/useEmailCodeVerification';
 import { getPasswordResetRedirectTo, supabase, updateRecoveredPassword } from '@/services/supabase';
 import { authReturnParamsKey, clearedAuthReturnParams, completePasswordRecoveryReturn, readAuthReturnUrl } from '@/services/oauthReturn';
 import { goBack } from '@/utils/navigation';
@@ -56,6 +57,7 @@ export default function ResetPasswordScreen() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const { verifying, verifyEmailCode } = useEmailCodeVerification('recovery');
   const [verifiedRecoveryUserId, setVerifiedRecoveryUserId] = useState<string | null>(null);
   const isCodeVerified = verifiedRecoveryUserId !== null;
   const [isDone, setIsDone] = useState(false);
@@ -76,7 +78,7 @@ export default function ResetPasswordScreen() {
   }, []);
 
   async function handleRequestCode() {
-    if (codeRequestLocked.current || loading) return;
+    if (codeRequestLocked.current || loading || verifying) return;
     const normalizedEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       showAlert(showToast, t('auth.resetPassword.title'), t('auth.resetPassword.requestCodeEmailRequired'), 'error');
@@ -136,33 +138,15 @@ export default function ResetPasswordScreen() {
     }
   }, [routeEmail]);
 
-  async function handleVerifyCode() {
-    const normalizedEmail = email.trim().toLowerCase();
-    const normalizedCode = code.trim();
-
-    if (!normalizedEmail || !normalizedCode) {
-      showAlert(showToast, t('auth.resetPassword.title'), t('auth.resetPassword.missingCodeFields'), 'error');
-      return;
-    }
-
-    setLoading(true);
-
-    try {
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: normalizedEmail,
-        token: normalizedCode,
-        type: 'recovery',
-      });
-
-      if (error || !data.session) {
+  function handleVerifyCode() {
+    return verifyEmailCode(email, code, reason => {
+      if (reason === 'missing') {
+        showAlert(showToast, t('auth.resetPassword.title'), t('auth.resetPassword.missingCodeFields'), 'error');
+      } else {
         showAlert(showToast, t('auth.resetPassword.invalidCodeTitle'), t('auth.resetPassword.invalidCodeDescription'), 'error');
-        return;
       }
-
-      setVerifiedRecoveryUserId(data.session.user.id);
-    } finally {
-      setLoading(false);
-    }
+    },
+    setVerifiedRecoveryUserId);
   }
 
   async function handleUpdatePassword() {
@@ -326,7 +310,7 @@ export default function ResetPasswordScreen() {
                 accessibilityLabel={t('auth.resetPassword.emailLabel')}
                 value={email}
                 onChangeText={setEmail}
-                editable={!loading && !requestingCode}
+                editable={!loading && !verifying && !requestingCode}
                 placeholder={t('auth.verify.emailPlaceholder')}
                 placeholderTextColor={palette.textMuted}
                 keyboardType="email-address"
@@ -342,7 +326,7 @@ export default function ResetPasswordScreen() {
                 accessibilityLabel={t('auth.resetPassword.codeLabel')}
                 value={code}
                 onChangeText={setCode}
-                editable={!loading && !requestingCode}
+                editable={!loading && !verifying && !requestingCode}
                 placeholder={t('auth.verify.codePlaceholder')}
                 placeholderTextColor={palette.textMuted}
                 keyboardType="number-pad"
@@ -356,8 +340,8 @@ export default function ResetPasswordScreen() {
             <AppButton
               label={t('auth.resetPassword.verifyCodeAction')}
               onPress={() => void handleVerifyCode()}
-              loading={loading}
-              disabled={requestingCode}
+              loading={verifying}
+              disabled={loading || requestingCode}
               style={styles.submitButton}
             />
 
@@ -365,7 +349,7 @@ export default function ResetPasswordScreen() {
               label={t('auth.resetPassword.requestCodeAction')}
               onPress={() => void handleRequestCode()}
               loading={requestingCode}
-              disabled={loading || codeRequestCooldown}
+              disabled={loading || verifying || codeRequestCooldown}
               style={[styles.submitButton, { backgroundColor: 'transparent', borderWidth: 1, borderColor: palette.border }]}
             />
             {codeRequestFeedback ? (
@@ -375,7 +359,7 @@ export default function ResetPasswordScreen() {
             <TouchableOpacity
               style={styles.switchAction}
               onPress={handleBack}
-              disabled={loading}
+              disabled={loading || verifying}
               activeOpacity={ACTIVE_OPACITY}
               accessibilityRole="button"
               accessibilityLabel={backLabel}

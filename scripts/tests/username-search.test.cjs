@@ -4,7 +4,7 @@ const { test } = require('node:test');
 const { createClient } = require('@supabase/supabase-js');
 const createSourceLoader = require('./load-source.cjs');
 
-async function setup(t) {
+async function setup(t, activity = []) {
   const db = await createTestDatabase(t);
   await db.exec('create table candidates(id text,username text,full_name text,avatar_url text)');
   for(const [id,username,name] of [
@@ -24,10 +24,18 @@ async function setup(t) {
       requests.push(url);
       let rows=[];
       if(['profiles','profile_cards'].includes(table)) {
-        const match=url.searchParams.get('or')?.match(/^\(username\.ilike\.(.*),full_name\.ilike\.(.*)\)$/);
-        assert.ok(match,'search must keep exactly two value-bound filters');
-        rows=(await db.query('select * from candidates where username ilike $1 or full_name ilike $2 order by username',[match[1].replace(/\*/g,'%'),match[2].replace(/\*/g,'%')])).rows;
+        const filter=url.searchParams.get('or');
+        if (filter) {
+          const match=filter.match(/^\(username\.ilike\.(.*),full_name\.ilike\.(.*)\)$/);
+          assert.ok(match,'search must keep exactly two value-bound filters');
+          rows=(await db.query('select * from candidates where username ilike $1 or full_name ilike $2 order by username',[match[1].replace(/\*/g,'%'),match[2].replace(/\*/g,'%')])).rows;
+        } else {
+          rows=(await db.query('select * from candidates order by username')).rows;
+        }
+        const limit=url.searchParams.get('limit');
+        if (limit) rows=rows.slice(0,Number(limit));
       }
+      if (table==='recent_candidate_activity') rows=activity.map(user_id=>({user_id}));
       return new Response(JSON.stringify(rows),{headers:{'Content-Type':'application/json'}});
     }}
   });
@@ -66,4 +74,21 @@ test('the PostgREST asterisk wildcard alias is refused before making a request',
     for(const query of ['*','**','test*athlete']) assert.deepEqual(Array.from(await service[method](query)),[]);
   }
   assert.equal(requests.length,0);
+});
+
+test('social and athlete card reads keep distinct limits and activity ordering', async t => {
+  const { service, requests } = await setup(t, ['literal-percent']);
+  assert.deepEqual(Array.from(await service.searchUsers('Athlete'), row => row.id), [
+    'wildcard-percent', 'literal-backslash', 'literal-percent', 'wildcard-underscore', 'literal-underscore',
+  ]);
+  assert.equal(requests.some(url => url.pathname.endsWith('/recent_candidate_activity')), false);
+  assert.deepEqual(Array.from(await service.getActiveUsers('Athlete'), row => row.id), [
+    'literal-percent', 'wildcard-percent', 'literal-backslash', 'literal-underscore', 'wildcard-underscore',
+  ]);
+  assert.deepEqual(Array.from(await service.getAllAthletes(4), row => row.id), [
+    'literal-percent', 'wildcard-percent', 'delimiters', 'literal-backslash',
+  ]);
+  const cardReads = requests.filter(url => url.pathname.endsWith('/profile_cards'));
+  assert.deepEqual(cardReads.map(url => url.searchParams.get('limit')), ['20', null, '4']);
+  assert.ok(cardReads.every(url => url.searchParams.get('select') === 'id,username,full_name,avatar_url'));
 });

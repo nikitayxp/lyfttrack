@@ -49,6 +49,23 @@ test('import sends complete stable batch to one atomic RPC',async()=>{
   assert.equal(set.side,'both');
 });
 
+test('invalid import responses retain the batch identity until a valid receipt', async () => {
+  storageRows.clear();
+  const first = setup({ rpc: name => name === 'import_workouts_atomic'
+    ? { error: null, data: { workouts: 'invalid' } } : undefined });
+  const plan = {
+    ownerUserId: 'owner', source: 'hevy', parse: first.parsed,
+    matches: [{ title: 'Bench', exerciseId: 'exercise', matchedName: 'Bench', kind: 'exact' }],
+    duplicateStartTimes: [], repairChanges: [],
+  };
+  const failed = await first.imports.runImport(plan);
+  assert.match(failed.failedWorkouts[0].reason, /Invalid import response/);
+  const retry = setup();
+  assert.equal((await retry.imports.runImport(plan)).importedWorkouts, 1);
+  assert.equal(retry.calls[0].args.p_mutation_id, first.calls[0].args.p_mutation_id);
+  assert.equal(storageRows.size, 0);
+});
+
 test('dedupe lookup reaches history beyond the API page size',async()=>{
   const {imports,parsed}=setup({rows:1001});
   parsed.workouts[0].startTime=new Date(Date.UTC(2026,0,1,0,1000)).toISOString();
@@ -64,17 +81,31 @@ test('dedupe lookup reaches a duplicate beyond a smaller server row cap',async()
   assert.equal(plan.importableWorkouts,0);
 });
 
-test('completing an older retry cannot remove a newer pending identity',async()=>{
+test('completing an older retry cannot remove a newer pending identity', async () => {
   storageRows.clear();
-  const load=createSourceLoader({'@react-native-async-storage/async-storage':storage});
-  const api=load('app/src/services/pendingMutationService.ts');
-  const old=await api.getPendingMutation('owner','create',['same']);
-  await api.completePendingMutation(old);
-  const current=await api.getPendingMutation('owner','create',['same']);
-  await api.completePendingMutation(old);
-  const restarted=createSourceLoader({'@react-native-async-storage/async-storage':storage})('app/src/services/pendingMutationService.ts');
-  const retry=await restarted.getPendingMutation('owner','create',['same']);
-  assert.equal(retry.mutationId,current.mutationId);
+  const restart = () => createSourceLoader({
+    '@react-native-async-storage/async-storage': storage,
+  })('app/src/services/pendingMutationService.ts');
+  const { runPendingMutation } = restart();
+  const started = Promise.withResolvers();
+  const response = Promise.withResolvers();
+  const old = runPendingMutation('owner', 'create', ['same'], async ({ mutationId }) => {
+    started.resolve(mutationId);
+    return response.promise;
+  });
+  const oldId = await started.promise;
+  const overlappingId = await runPendingMutation('owner', 'create', ['same'], async ({ mutationId }) => mutationId);
+  assert.equal(overlappingId, oldId);
+  let currentId;
+  await assert.rejects(runPendingMutation('owner', 'create', ['same'], async ({ mutationId }) => {
+    currentId = mutationId;
+    throw new Error('Response lost');
+  }), /Response lost/);
+  assert.notEqual(currentId, oldId);
+  response.resolve();
+  await old;
+  const retryId = await restart().runPendingMutation('owner', 'create', ['same'], async ({ mutationId }) => mutationId);
+  assert.equal(retryId, currentId);
 });
 
 test('an import preview cannot be executed after changing accounts',async()=>{

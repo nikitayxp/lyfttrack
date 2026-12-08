@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { normalizeCatalogText as normalize, splitCatalogTokens, catalogMovementTokens } from './catalogText.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -21,46 +22,11 @@ const OUT_SQL = join(ROOT, 'supabase', 'seeds', 'hevy_dedupe_aliases_112.sql');
 const OUT_REPORT = join(OUT_DIR, 'hevy-dedupe-report.json');
 const PROMOTE_PREVIEW = join(ROOT, 'supabase', 'seeds', 'hevy_promote_112.preview.json');
 
-const EQUIPMENT_TOKENS = new Set([
-  'barbell',
-  'barra',
-  'dumbbell',
-  'halter',
-  'machine',
-  'maquina',
-  'cable',
-  'polia',
-  'cabo',
-  'bodyweight',
-  'kettlebell',
-  'rope',
-  'corda',
-]);
-
 const PT_MARKERS =
   /\b(ombros?|halter|maquina|polia|cabo|rosca|supino|agachamento|remada|puxada|elevacao|desenvolvimento|extensao|cadeira|mesa|panturrilha|triceps|pernas?|sentada|sentado)\b/;
 
-function normalize(value) {
-  return String(value || '')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function tokens(value) {
-  return normalize(value).split(' ').filter(Boolean);
-}
-
-function movementTokens(value) {
-  return tokens(value).filter((t) => !EQUIPMENT_TOKENS.has(t) && t.length > 1);
-}
-
 function modifiers(value) {
-  const t = new Set(tokens(value));
+  const t = new Set(splitCatalogTokens(normalize(value)));
   const mods = new Set();
   if (t.has('incline') || t.has('inclinado') || t.has('inclinada')) mods.add('incline');
   if (t.has('decline') || t.has('declinado') || t.has('declinada')) mods.add('decline');
@@ -100,7 +66,7 @@ function clusterKeySeatedStanding(row) {
   const eq = row.equipment || 'other';
   // EN only — mixing PT ("ombros") splits the same lift into different clusters.
   const label = row.name_en || row.name || row.name_pt || '';
-  const toks = movementTokens(label).filter(
+  const toks = catalogMovementTokens(normalize(label)).filter(
     (t) => !['seated', 'standing', 'sentada', 'sentado', 'sentadas', 'em', 'pe'].includes(t)
   );
   return `${eq}::${[...new Set(toks)].sort().join(' ')}`;
@@ -249,7 +215,7 @@ function pickSeatedStandingTarget(variants) {
 
 function bestCanonical(promote, catalog) {
   const pLabel = `${promote.name_en || ''} ${promote.name_pt || ''}`;
-  const pTok = movementTokens(pLabel);
+  const pTok = catalogMovementTokens(normalize(pLabel));
   let best = null;
   let bestScore = 0;
   for (const c of catalog) {
@@ -257,7 +223,7 @@ function bestCanonical(promote, catalog) {
     if ((promote.equipment || '') !== (c.equipment || '')) continue;
     const cLabel = `${c.name_en || ''} ${c.name_pt || ''}`;
     if (!modifiersCompatible(pLabel, cLabel)) continue;
-    let score = jaccard(pTok, movementTokens(cLabel));
+    let score = jaccard(pTok, catalogMovementTokens(normalize(cLabel)));
     if (normalize(c.name_pt) === normalize(promote.name_pt)) score += 0.6;
     if (normalize(c.name_en) === normalize(promote.name_en)) score += 0.6;
     if (promote.image_url && c.image_url && promote.image_url === c.image_url) score += 0.15;

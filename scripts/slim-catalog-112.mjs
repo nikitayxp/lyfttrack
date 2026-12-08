@@ -12,6 +12,7 @@ import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
+import { normalizeCatalogText, splitCatalogTokens, catalogMovementTokens } from './catalogText.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..');
@@ -35,34 +36,12 @@ const PERSONAL = new Set(
   ].map(normalize)
 );
 
-const EQUIPMENT_TOKENS = new Set([
-  'barbell', 'barra', 'dumbbell', 'halter', 'machine', 'maquina', 'cable', 'polia', 'cabo',
-  'bodyweight', 'kettlebell', 'rope', 'corda',
-]);
-
 function normalize(value) {
-  return String(value || '')
-    .replace(/\\n/g, ' ')
-    .replace(/\r?\n/g, ' ')
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function tokens(value) {
-  return normalize(value).split(' ').filter(Boolean);
-}
-
-function movementTokens(value) {
-  return tokens(value).filter((t) => !EQUIPMENT_TOKENS.has(t) && t.length > 1);
+  return normalizeCatalogText(String(value || '').replace(/\\n/g, ' '));
 }
 
 function modifiers(value) {
-  const t = new Set(tokens(value));
+  const t = new Set(splitCatalogTokens(normalize(value)));
   const mods = new Set();
   if (t.has('incline') || t.has('inclinado')) mods.add('incline');
   if (t.has('decline') || t.has('declinado')) mods.add('decline');
@@ -85,7 +64,7 @@ function clusterKey(row) {
     .filter((m) => mods.has(m))
     .sort()
     .join('+');
-  const core = movementTokens(label)
+  const core = catalogMovementTokens(normalize(label))
     .filter((t) => !['seated', 'standing', 'sentada', 'sentado', 'sentadas', 'em', 'pe'].includes(t))
     .sort()
     .join(' ');
@@ -159,7 +138,7 @@ function indexCatalogNames(catalog) {
 function bestRowForTitle(title, catalog, byExact) {
   const hit = byExact.get(normalize(title));
   if (hit) return hit;
-  const tTok = movementTokens(title);
+  const tTok = catalogMovementTokens(normalize(title));
   let best = null;
   let bestScore = 0;
   for (const row of catalog) {
@@ -167,7 +146,7 @@ function bestRowForTitle(title, catalog, byExact) {
     if ((row.equipment || '') && /maquina|machine|halter|dumbbell|cabo|cable|polia|barra|barbell/i.test(title)) {
       // soft: prefer same equipment when title implies it
     }
-    const score = jaccard(tTok, movementTokens(label));
+    const score = jaccard(tTok, catalogMovementTokens(normalize(label)));
     if (score > bestScore) {
       bestScore = score;
       best = row;

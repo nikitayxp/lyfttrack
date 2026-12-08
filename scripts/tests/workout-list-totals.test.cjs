@@ -187,6 +187,35 @@ test('record lookup failure leaves the workout detail available with unknown rec
   assert.deepEqual(Array.from(details.recordSetIds), []);
 });
 
+test('historical cards and details agree on persisted totals across repeated exercise blocks', async () => {
+  const values = [
+    { weight: 12.25, reps: 2 },
+    { weight: 21.25, reps: 2 },
+    { weight: null, reps: 3, set_type: null },
+    { weight: 15, reps: undefined },
+    { weight: -10, reps: 4 },
+  ];
+  const service = setup(1000, undefined, {
+    embeddedHistory: true,
+    setsPerWorkout: values.length,
+    transformSet: set => ({
+      ...set,
+      ...values[set.set_number - 1],
+      workout_exercise_id: set.set_number <= 2 ? 'first-block' : 'second-block',
+    }),
+  });
+  const cards = await service.getUserWorkouts('owner');
+  const card = cards.find(workout => workout.id === 'w0');
+  const details = await service.getWorkoutDetails('w0');
+  for (const workout of [card, details]) {
+    assert.equal(workout.totalVolume, 67);
+    assert.equal(workout.totalSets, 5);
+    assert.equal(workout.workingSets, 4);
+  }
+  assert.equal(card.exerciseGroups.length, 1);
+  assert.equal(details.exercises.length, 2);
+});
+
 test('details give one trophy across repeated exercise blocks, with stable ties', async () => {
   const prior = [{ workout_id: 'w0', exercise_id: 'exercise', has_history: true, best_weight: 10, best_e1rm: 12 }];
   const service = setup(1000, async () => ({ data: prior, error: null }), {

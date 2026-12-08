@@ -120,8 +120,6 @@ const heavyPalette: Palette = {
   chipModeInactiveBg: '#0F172A',
 };
 
-export const Colors: { light: Palette; dark: Palette } = {
-  // Keep light available for compatibility while enforcing Heavy OLED visuals app-wide.
-  light: heavyPalette,
+export const Colors: { dark: Palette } = {
   dark: heavyPalette,
 };

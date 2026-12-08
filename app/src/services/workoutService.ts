@@ -1,3 +1,4 @@
+import { addPersistedSetToTotals, createWorkoutTotals } from '@/services/workoutPersistedTotals';
 import { extractSupabaseErrorMeta, getErrorMessage } from '@/services/serviceErrors';
 import { getFriendId, readAcceptedFriendship, readAcceptedFriendships, sortCanonicalPair } from '@/services/friendships';
 import { loadAllRows } from '@/services/queryPages';
@@ -800,19 +801,14 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
 
   const allSets = detailsExercises.flatMap((exercise) => exercise.sets);
 
-  let totalVolume = 0;
+  const totals = createWorkoutTotals();
   let heaviestWeight = 0;
   let hasWeight = false;
   let bestEstimated1RM = 0;
   let hasEstimated1RM = false;
 
   for (const setItem of allSets) {
-    const weight = setItem.weight ?? 0;
-    const reps = setItem.reps ?? 0;
-
-    if (Number.isFinite(weight) && Number.isFinite(reps)) {
-      totalVolume += Math.max(0, weight) * Math.max(0, reps);
-    }
+    addPersistedSetToTotals(totals, setItem);
 
     if (setItem.weight !== null && Number.isFinite(setItem.weight)) {
       hasWeight = true;
@@ -861,9 +857,8 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
     profile: profileByUserId.get(workout.user_id) ?? null,
     prCheckFailed,
     exercises: detailsExercises,
-    totalVolume: Math.round(totalVolume),
-    totalSets: allSets.length,
-    workingSets: allSets.filter((setItem) => setItem.set_type !== 'warmup').length,
+    ...totals,
+    totalVolume: Math.round(totals.totalVolume),
     prCount,
     durationSeconds: workout.end_time ? calculateDurationSeconds(workout.start_time, workout.end_time) : 0,
     recordSetIds,

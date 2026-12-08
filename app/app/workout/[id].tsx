@@ -1,3 +1,4 @@
+import { goBack } from '@/utils/navigation';
 import { getErrorMessage } from '@/services/serviceErrors';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
 import { getSessionUserOrThrow } from '@/services/authUserService';
@@ -191,14 +192,7 @@ export default function WorkoutDetailsScreen() {
       return;
     }
 
-    // Opening this screen from a link leaves nothing to go back to, and the
-    // deleted workout would stay on screen.
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-
-    router.replace('/(tabs)/profile' as any);
+    goBack('/(tabs)/profile');
   }, [confirmAndDelete, workoutId]);
 
   const handleMenuSelect = useCallback(

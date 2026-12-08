@@ -16,7 +16,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Colors } from '@/constants/Colors';
 import { AbsoluteFill, ACTIVE_OPACITY, Radius } from '@/constants/Styles';
-import { createWebOverlayNode } from '@/utils/webOverlayNode';
+import { attachWebOverlayNode, createWebOverlayNode } from '@/utils/webOverlayNode';
 import type { ConfirmModalProps } from './ConfirmModal.types';
 
 export type { ConfirmModalTone, ConfirmModalProps } from './ConfirmModal.types';
@@ -49,13 +49,13 @@ export function ConfirmModal({
   });
 
   useEffect(() => {
-    if (!visible || busy) return;
+    if (!portalNode || !visible || busy) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCancel();
     };
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [busy, onCancel, visible]);
+  }, [busy, onCancel, portalNode, visible]);
 
   useEffect(() => {
     if (visible) {
@@ -64,12 +64,8 @@ export function ConfirmModal({
   }, [visible]);
 
   useLayoutEffect(() => {
-    const node = portalNode;
-    if (!node || !mounted) return;
-    document.body.appendChild(node);
-    return () => {
-      if (node.parentNode) node.parentNode.removeChild(node);
-    };
+    if (!portalNode || !mounted) return;
+    return attachWebOverlayNode(portalNode);
   }, [mounted, portalNode]);
 
   useEffect(() => {

@@ -6,7 +6,7 @@ import { supabase } from '@/services/supabase';
 import type { WorkoutSetDraft } from '@/services/workoutSession.types';
 import type { Json } from '@/types/database';
 import { loadAllRows } from '@/services/queryPages';
-import { completePendingMutation, getPendingMutation } from '@/services/pendingMutationService';
+import { runPendingMutation } from '@/services/pendingMutationService';
 import { invalidateExerciseCatalogCache, invalidateWorkoutDataCache } from '@/services/dataCache';
 import { INPUT_LIMITS, normalizeWriteText, sanitizeText } from '@/utils/inputValidation';
 import {
@@ -844,11 +844,10 @@ async function writeWorkoutBatch(
   userId: string, batch: HevyParsedWorkout[], idByTitle: Map<string, string>
 ): Promise<{ workouts: number; sets: number; skipped: number }> {
   const payload = batch.map((workout) => buildImportPayload(workout, collectWorkoutExercises(workout, idByTitle)));
-  const mutation = await getPendingMutation(userId, 'import-batch', payload);
-  const result = await withWriteRetry(async () => {
+  return runPendingMutation(userId, 'import-batch', payload, ({ mutationId }) => withWriteRetry(async () => {
     const { data, error } = await supabase.rpc('import_workouts_atomic', {
       p_expected_user_id: userId,
-      p_mutation_id: mutation.mutationId,
+      p_mutation_id: mutationId,
       p_batch: payload,
     });
     if (error) throw Object.assign(new Error(`Import failed: ${error.message}`), { code: error.code });
@@ -858,9 +857,7 @@ async function writeWorkoutBatch(
       throw new Error('Invalid import response. Retry to confirm the saved batch.');
     }
     return { workouts: data.workouts, sets: data.sets, skipped: data.skipped };
-  });
-  await completePendingMutation(mutation);
-  return result;
+  }));
 }
 
 async function applyRepair(
@@ -890,11 +887,10 @@ async function applyRepair(
       const snapshot = plan.repairSnapshots?.[workoutId];
       if (!snapshot) throw new Error('Original repair preview is missing. Build a new preview.');
       const userId = plan.ownerUserId;
-      const mutation = await getPendingMutation(userId, `repair:${workoutId}`, [payload, mode]);
-      await withWriteRetry(async () => {
+      await runPendingMutation(userId, `repair:${workoutId}`, [payload, mode], ({ mutationId }) => withWriteRetry(async () => {
         const { error } = await supabase.rpc('repair_imported_workout_atomic', {
           p_expected_user_id: userId,
-          p_mutation_id: mutation.mutationId,
+          p_mutation_id: mutationId,
           p_workout_id: workoutId,
           p_workout: payload.workout,
           p_exercises: payload.exercises,
@@ -904,8 +900,7 @@ async function applyRepair(
         });
         if (error) throw Object.assign(new Error(`Repair failed: ${error.message}`), { code: error.code });
         invalidateWorkoutDataCache(userId);
-      });
-      await completePendingMutation(mutation);
+      }));
 
       repairedWorkouts += 1;
     } catch (error) {

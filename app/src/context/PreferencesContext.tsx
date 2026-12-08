@@ -1,8 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { PropsWithChildren } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocales } from 'expo-localization';
 import i18n from '@/i18n';
-import { isSupportedLanguage, resolveSupportedLanguage, type AppLanguage } from '@/i18n/resources';
+import type { AppLanguage } from '@/i18n/resources';
+import { isSupportedLanguage, resolveSupportedLanguage } from '@/i18n/resources';
 
 type StoredPreferences = {
   language?: AppLanguage;
@@ -32,71 +34,76 @@ function getInitialLanguage(): AppLanguage {
   return resolveSupportedLanguage(locale?.languageCode ?? null);
 }
 
+type Preferences = Required<StoredPreferences>;
+
 export function PreferencesProvider({ children }: PropsWithChildren) {
-  const [language, setLanguageState] = useState<AppLanguage>(getInitialLanguage);
-  const [countWorkingSetsOnly, setCountWorkingSetsOnlyState] = useState(DEFAULT_COUNT_WORKING_SETS_ONLY);
+  const [preferences, setPreferences] = useState<Preferences>(() => ({
+    language: getInitialLanguage(),
+    countWorkingSetsOnly: DEFAULT_COUNT_WORKING_SETS_ONLY,
+  }));
   const [isHydrated, setIsHydrated] = useState(false);
+  const latest = useRef(preferences);
+  const hydration = useRef<Promise<void> | null>(null);
+  const writes = useRef(Promise.resolve());
 
-  // Writes the whole payload: persisting one key at a time would drop the other
-  // preference every time either one changed.
-  const persistPreferences = useCallback(async (payload: StoredPreferences) => {
-    await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(payload));
-  }, []);
-
-  const setLanguage = useCallback(async (nextLanguage: AppLanguage) => {
-    setLanguageState(nextLanguage);
-
-    await Promise.all([
-      i18n.changeLanguage(nextLanguage),
-      persistPreferences({ language: nextLanguage, countWorkingSetsOnly }),
-    ]);
-  }, [countWorkingSetsOnly, persistPreferences]);
-
-  const setCountWorkingSetsOnly = useCallback(async (nextValue: boolean) => {
-    setCountWorkingSetsOnlyState(nextValue);
-
-    await persistPreferences({ language, countWorkingSetsOnly: nextValue });
-  }, [language, persistPreferences]);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const bootstrap = async () => {
+  const hydrate = useCallback(() => {
+    hydration.current ??= (async () => {
       try {
-        const rawStoredPreferences = await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY);
-
-        if (!isMounted || !rawStoredPreferences) {
+        const raw = await AsyncStorage.getItem(PREFERENCES_STORAGE_KEY);
+        if (!raw) {
           return;
         }
-
-        const parsed = JSON.parse(rawStoredPreferences) as StoredPreferences;
-        if (typeof parsed.countWorkingSetsOnly === 'boolean') {
-          setCountWorkingSetsOnlyState(parsed.countWorkingSetsOnly);
+        const stored = JSON.parse(raw) as StoredPreferences | null;
+        const storedLanguage = stored?.language;
+        const storedSetCount = stored?.countWorkingSetsOnly;
+        latest.current = {
+          language: isSupportedLanguage(storedLanguage) ? storedLanguage : latest.current.language,
+          countWorkingSetsOnly: typeof storedSetCount === 'boolean' ? storedSetCount : latest.current.countWorkingSetsOnly,
+        };
+        if (isSupportedLanguage(storedLanguage)) {
+          await i18n.changeLanguage(storedLanguage);
         }
-
-        const storedLanguage = parsed.language;
-
-        if (!isSupportedLanguage(storedLanguage)) {
-          return;
-        }
-
-        setLanguageState(storedLanguage);
-        await i18n.changeLanguage(storedLanguage);
       } catch (error) {
         console.warn('Unable to load preferences:', error);
-      } finally {
-        if (isMounted) {
-          setIsHydrated(true);
-        }
       }
-    };
-
-    void bootstrap();
-
-    return () => {
-      isMounted = false;
-    };
+    })();
+    return hydration.current;
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void hydrate().then(() => {
+      if (active) {
+        setPreferences(latest.current);
+        setIsHydrated(true);
+      }
+    });
+    return () => { active = false; };
+  }, [hydrate]);
+
+  const updatePreferences = useCallback(async (patch: StoredPreferences) => {
+    await hydrate();
+    const next = { ...latest.current, ...patch };
+    latest.current = next;
+    setPreferences(next);
+
+    const write = writes.current.then(async () => {
+      try {
+        if (patch.language !== undefined) {
+          await i18n.changeLanguage(patch.language);
+        }
+      } finally {
+        await AsyncStorage.setItem(PREFERENCES_STORAGE_KEY, JSON.stringify(next));
+      }
+    });
+    writes.current = write.catch(() => {});
+    await write;
+  }, [hydrate]);
+
+  const setLanguage = useCallback((language: AppLanguage) => updatePreferences({ language }), [updatePreferences]);
+  const setCountWorkingSetsOnly = useCallback((countWorkingSetsOnly: boolean) =>
+    updatePreferences({ countWorkingSetsOnly }), [updatePreferences]);
+  const { language, countWorkingSetsOnly } = preferences;
 
   const contextValue = useMemo<PreferencesContextValue>(() => ({
     language,

@@ -159,19 +159,19 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-argument": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
-      "count": 2
+      "count": 1
     }
   },
   "app/app/(tabs)/athletes.tsx": {
@@ -524,16 +524,16 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "app/app/workout/active.tsx": {
@@ -649,9 +649,6 @@
     },
     "unicorn/numeric-separators-style": {
       "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "app/src/components/common/BackButton.tsx": {
@@ -666,15 +663,12 @@
   },
   "app/src/components/common/ConfirmModal.web.tsx": {
     "curly": {
-      "count": 5
+      "count": 4
     },
     "react/set-state-in-effect": {
       "count": 1
     },
     "unicorn/numeric-separators-style": {
-      "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
       "count": 1
     }
   },
@@ -843,9 +837,6 @@
     }
   },
   "app/src/context/PreferencesContext.tsx": {
-    "import/consistent-type-specifier-style": {
-      "count": 2
-    },
     "no-console": {
       "count": 1
     },

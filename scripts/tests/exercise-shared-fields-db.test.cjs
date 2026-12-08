@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-4000-8000-000000000001';
 const viewer = '00000000-0000-4000-8000-000000000002';
@@ -11,14 +11,11 @@ const id = n => `00000000-0000-4000-9000-${String(n).padStart(12, '0')}`;
 const sql = file => fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations', file), 'utf8');
 
 test('shared exercise readers retain training data while restricting private fields', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create role service_role bypassrls;
     create schema auth; create schema private;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id',true),'')::uuid
-    $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon;
     create function public.can_view_user_content(target uuid) returns boolean language sql stable as $$
       select target=auth.uid() or target::text=current_setting('test.visible_user',true)

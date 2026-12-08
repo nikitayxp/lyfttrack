@@ -1,19 +1,16 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert=require('node:assert/strict');
-const fs=require('node:fs');
-const path=require('node:path');
 const {test}=require('node:test');
-const {PGlite}=require('@electric-sql/pglite');
-const root=path.resolve(__dirname,'../..');
 const owner='00000000-0000-0000-0000-000000000001',other='00000000-0000-0000-0000-000000000002';
-const migration=fs.readFileSync(path.join(root,'supabase/migrations/20261116123900_account_deletion_avatar_guard.sql'),'utf8');
+const migration=readMigration('20261116123900_account_deletion_avatar_guard.sql');
 async function fixture(t,{history=true,apply=true}={}){
- const db=await PGlite.create();t.after(()=>db.close());
+ const db = await createTestDatabase(t);
  await db.exec(`
   create role anon;create role authenticated;create role service_role bypassrls;create role auth_admin;
   create schema auth;create schema storage;
   create table auth.users(id uuid primary key);
   create table auth.sessions(id uuid primary key default gen_random_uuid(),user_id uuid references auth.users(id) on delete cascade);
-  create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.user_id',true),'')::uuid$$;
+  ${testAuthUidSql}
   create function storage.foldername(name text) returns text[] language sql immutable as $$select (string_to_array(name,'/'))[1:array_length(string_to_array(name,'/'),1)-1]$$;
   grant usage on schema auth,storage to authenticated;grant execute on function auth.uid(),storage.foldername(text) to authenticated;
   grant usage on schema auth to auth_admin;grant select,delete on auth.users to auth_admin;
@@ -41,7 +38,7 @@ async function fixture(t,{history=true,apply=true}={}){
   create table public.friends(id uuid primary key default gen_random_uuid(),user_low_id uuid,user_high_id uuid);
   create table public.friend_requests(id uuid primary key default gen_random_uuid(),from_user_id uuid,to_user_id uuid);
  `);
- await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20260727091000_delete_own_account.sql'),'utf8'));
+ await db.exec(readMigration('20260727091000_delete_own_account.sql'));
  await db.exec("alter function public.delete_own_account() set search_path=''");
  await db.query('insert into auth.users values($1),($2)',[owner,other]);
  for(const id of [owner,other]){

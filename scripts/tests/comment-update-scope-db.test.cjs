@@ -1,19 +1,19 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const me = '00000000-0000-0000-0000-000000000001';
 const privateOwner = '00000000-0000-0000-0000-000000000002';
 const publicOwner = '00000000-0000-0000-0000-000000000003';
 const migration = path.resolve(__dirname, '../../supabase/migrations/20261027091000_comment_update_content_only.sql');
 
-async function createDb() {
-  const db = await PGlite.create();
+async function createDb(t) {
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
     create table workouts(id int primary key, user_id uuid);
     create table workout_comments(
@@ -44,10 +44,10 @@ async function asMe(db, work) {
   }
 }
 
-async function createDbWithVisibility() {
-  const db = await createDb();
-  const visibilitySql = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20260727090000_public_profile_visibility.sql'), 'utf8');
-  const ownershipSql = fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20260409010000_rls_security_hardening.sql'), 'utf8');
+async function createDbWithVisibility(t) {
+  const db = await createDb(t);
+  const visibilitySql = readMigration('20260727090000_public_profile_visibility.sql');
+  const ownershipSql = readMigration('20260409010000_rls_security_hardening.sql');
   const helper = visibilitySql.match(/create or replace function public\.can_view_user_content[\s\S]*?\$\$;/)[0];
   const policy = (sql, name) => sql.match(new RegExp(`create policy ${name}\\s[\\s\\S]*?;`))[0];
   await db.exec(`
@@ -69,15 +69,13 @@ async function createDbWithVisibility() {
 }
 
 test('before the migration a comment can be moved onto a private workout', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await asMe(db, () => db.query('update workout_comments set workout_id = 2 where id = 10'));
   assert.equal((await db.query('select workout_id from workout_comments where id = 10')).rows[0].workout_id, 2);
 });
 
 test('only the comment text can be changed', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await db.exec(fs.readFileSync(migration, 'utf8'));
   await assert.doesNotReject(db.exec(fs.readFileSync(migration, 'utf8')), 'the migration must be safe to apply again');
 
@@ -99,8 +97,7 @@ test('only the comment text can be changed', async t => {
 });
 
 test('visible-workout commenting and deleting my comment still work after the column restriction', async t => {
-  const db = await createDbWithVisibility();
-  t.after(() => db.close());
+  const db = await createDbWithVisibility(t);
   await asMe(db, async () => {
     const inserted = await db.query(`insert into workout_comments(id,user_id,workout_id,content) values (30,$1,3,'new comment') returning id`, [me]);
     assert.equal(inserted.rows[0].id, 30);
@@ -111,8 +108,7 @@ test('visible-workout commenting and deleting my comment still work after the co
 });
 
 test('private-workout and forged-author inserts remain blocked', async t => {
-  const db = await createDbWithVisibility();
-  t.after(() => db.close());
+  const db = await createDbWithVisibility(t);
   await asMe(db, async () => {
     await assert.rejects(db.query(`insert into workout_comments(id,user_id,workout_id,content) values (30,$1,2,'private')`, [me]), /row-level security/);
     await assert.rejects(db.query(`insert into workout_comments(id,user_id,workout_id,content) values (31,$1,3,'forged')`, [publicOwner]), /row-level security/);
@@ -120,8 +116,7 @@ test('private-workout and forged-author inserts remain blocked', async t => {
 });
 
 test('another author content and comment deletion remain protected', async t => {
-  const db = await createDbWithVisibility();
-  t.after(() => db.close());
+  const db = await createDbWithVisibility(t);
   await asMe(db, async () => {
     assert.equal((await db.query("update workout_comments set content='changed' where id=20 returning id")).rows.length, 0);
     assert.equal((await db.query('delete from workout_comments where id=20 returning id')).rows.length, 0);
@@ -130,8 +125,7 @@ test('another author content and comment deletion remain protected', async t => 
 });
 
 test('anonymous sessions cannot insert, update or delete comments', async t => {
-  const db = await createDbWithVisibility();
-  t.after(() => db.close());
+  const db = await createDbWithVisibility(t);
   await db.exec('set role anon');
   for (const sql of [
     `insert into workout_comments(id,user_id,workout_id,content) values (30,'${me}',1,'anonymous')`,

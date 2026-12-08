@@ -23,23 +23,21 @@ import {
   EXERCISE_MUSCLE_TRANSLATION_KEY,
   type ExerciseEquipmentKey,
   type ExerciseMuscleKey,
-  getExerciseMuscleTranslationKey,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import type { Tables } from '@/types/database';
-import { createExercise, getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
+import { createExercise, getExercisesCatalog, getRecentExerciseIds } from '@/services/exerciseCatalogService';
 import { getErrorMessage } from '@/services/workoutService';
 import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
-import { getLocalizedExerciseMuscle, getLocalizedExerciseName } from '@/utils/exerciseLocalization';
-import { matchesExerciseSearch } from '@/utils/exerciseSearch';
+import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
+import { getCatalogMuscleLabel, projectExerciseCatalog } from '@/utils/exerciseSearch';
 import { DismissibleBottomSheet } from '@/components/common/DismissibleBottomSheet';
 import { ExerciseThumbnail } from '@/components/common/ExerciseThumbnail';
 import { showAlert } from '@/utils/showAlert';
 
 type ExerciseRow = Tables<'exercises'>;
-type ExerciseSection = { title: string; data: ExerciseRow[] };
 const palette = Colors.dark;
 const cardLayoutTransition = LinearTransition.springify().damping(16).stiffness(180);
 
@@ -131,82 +129,18 @@ export default function ExercisesScreen() {
     }
   }
 
-  const groupedExercises = useMemo(() => {
-    const recentSet = new Set(recentExerciseIds);
-
-    const getDisplayName = (exercise: ExerciseRow) => getLocalizedExerciseName(exercise, language);
-    const getDisplayMuscle = (exercise: ExerciseRow) => {
-      const translatedKey = getExerciseMuscleTranslationKey({
-        muscleGroup: exercise.muscle_group,
-        muscleEn: exercise.muscle_en,
-        musclePt: exercise.muscle_pt,
-        name: exercise.name,
-        nameEn: exercise.name_en,
-        namePt: exercise.name_pt,
-      });
-
-      if (translatedKey) {
-        return t(translatedKey);
-      }
-
-      return getLocalizedExerciseMuscle(exercise, language) ?? t('exercise.general');
-    };
-
-    const filtered = exercises.filter((exercise) => {
-      if (deferredShowRecentOnly && !recentSet.has(exercise.id)) {
-        return false;
-      }
-
-      return matchesExerciseSearch(
-        exercise,
-        deferredQuery,
-        getDisplayName(exercise),
-        getDisplayMuscle(exercise)
-      );
-    });
-
-    if (deferredShowRecentOnly) {
-      return [
-        {
-          title: t('exercise.filterRecent'),
-          data: orderExercisesByIds(filtered, recentExerciseIds),
-        },
-      ];
-    }
-
-    const groups = filtered.reduce<Record<string, ExerciseRow[]>>((acc, exercise) => {
-      const groupKey = getDisplayMuscle(exercise);
-      if (!acc[groupKey]) {
-        acc[groupKey] = [];
-      }
-      acc[groupKey].push(exercise);
-      return acc;
-    }, {});
-
-    return Object.entries(groups)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([title, data]) => ({ title, data }));
-  }, [language, deferredQuery, exercises, recentExerciseIds, deferredShowRecentOnly, t]);
+  const visibleSections = useMemo(() => projectExerciseCatalog(exercises, {
+    language,
+    translate: t,
+    query: deferredQuery,
+    muscle: deferredShowRecentOnly ? 'recent' : 'all',
+    recentIds: recentExerciseIds,
+  }), [language, t, deferredQuery, deferredShowRecentOnly, recentExerciseIds, exercises]);
 
   const getExerciseEquipmentLabel = (exercise: ExerciseRow) => {
     const equipmentKey = getEquipmentTranslationKey(exercise.equipment);
     return equipmentKey ? t(equipmentKey) : exercise.equipment ?? t('exercise.equipment.bodyweight');
   };
-
-  const getExerciseMuscleLabel = (exercise: ExerciseRow) => {
-    const muscleKey = getExerciseMuscleTranslationKey({
-      muscleGroup: exercise.muscle_group,
-      muscleEn: exercise.muscle_en,
-      musclePt: exercise.muscle_pt,
-      name: exercise.name,
-      nameEn: exercise.name_en,
-      namePt: exercise.name_pt,
-    });
-
-    return muscleKey ? t(muscleKey) : getLocalizedExerciseMuscle(exercise, language) ?? t('exercise.general');
-  };
-
-  const visibleSections = useMemo(() => groupedExercises as ExerciseSection[], [groupedExercises]);
 
   return (
     <View style={styles.screen}>
@@ -315,7 +249,7 @@ export default function ExercisesScreen() {
               <Text style={styles.exerciseName}>{getLocalizedExerciseName(exercise, language)}</Text>
               <Text style={styles.exerciseMeta}>{getExerciseEquipmentLabel(exercise)}</Text>
             </View>
-            <Text style={styles.exerciseMuscle}>{getExerciseMuscleLabel(exercise)}</Text>
+            <Text style={styles.exerciseMuscle}>{getCatalogMuscleLabel(exercise, language, t)}</Text>
           </TouchableOpacity>
         )}
       />

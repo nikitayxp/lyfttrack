@@ -21,7 +21,7 @@ import {
   type WorkoutSetDraft,
   WorkoutSaveValidationError,
 } from './workoutSession.types';
-import { type PersonalRecordSetSample } from '@/utils/personalRecords';
+import { findWorkoutRecordSets, type PersonalRecordSetSample } from '@/utils/personalRecords';
 
 // ---------- Create Workout ----------
 
@@ -45,14 +45,7 @@ async function findNewPersonalRecordExerciseIds(
   if (currentSamples.length === 0) return [];
 
   const summaries = await getWorkoutRecordSummaries([currentWorkoutId]);
-  const bestByExercise = new Map(summaries.map(row => [row.exercise_id, row]));
-  return [...new Set(currentSamples.filter(sample => {
-    const best = bestByExercise.get(sample.exerciseId);
-    if (!best?.has_history) return false;
-    const weight = sample.weight ?? 0;
-    const e1rm = weight > 0 && (sample.reps ?? 0) > 0 ? weight * (1 + sample.reps! / 30) : 0;
-    return weight > best.best_weight || e1rm > best.best_e1rm;
-  }).map(sample => sample.exerciseId))];
+  return findWorkoutRecordSets(currentSamples, summaries).map(set => set.exerciseId);
 }
 
 export async function finishWorkout(input: FinishWorkoutInput): Promise<FinishWorkoutResult> {

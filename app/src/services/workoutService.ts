@@ -12,12 +12,11 @@ import { normalizeSetType } from '@/services/workoutSession.types';
 import { normalizeSetSide } from '@/services/workoutSetPreparation';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
 import {
-  EMPTY_PERSONAL_BEST,
-  isRecordSet,
+  findWorkoutRecordSets,
   type PersonalBest,
   type PersonalRecordSetSample,
 } from '@/utils/personalRecords';
-import { dedupeExerciseNames, type ExerciseNameSource } from '@/utils/exerciseLocalization';
+import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
 
 export { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 
@@ -31,39 +30,6 @@ export type WorkoutExerciseRow = Tables<'workout_exercises'>;
 export type ProfileRow = Tables<'profiles'>;
 
 
-
-// ---------- Workout History Types ----------
-
-export type WorkoutHistorySet = {
-  id: string;
-  set_number: number | null;
-  weight: number | null;
-  reps: number | null;
-  rir: number | null;
-  set_type: WorkoutSetType;
-  exercise_name: string;
-  name_en: string | null;
-  name_pt: string | null;
-  muscle_group: string | null;
-};
-
-export type WorkoutHistoryItem = {
-  id: string;
-  name: string;
-  notes: string | null;
-  start_time: string;
-  end_time: string | null;
-  sets: WorkoutHistorySet[];
-  totalVolume: number;
-  totalSets: number;
-  exerciseNames: ExerciseNameSource[];
-};
-
-export type WorkoutStats = {
-  totalWorkouts: number;
-  totalVolume: number;
-  totalSets: number;
-};
 
 export type WorkoutListFilter = {
   periodKey?: string | null;
@@ -311,29 +277,11 @@ async function resolvePrCountsByWorkoutId(
   const summaries = preparedSummaries ?? await getWorkoutRecordSummaries(workouts.map(workout => workout.id));
   const counts = new Map<string, number>();
   for (const workout of workouts) {
-    const previous = new Map(summaries.filter(row => row.workout_id === workout.id).map(row => [row.exercise_id, row]));
-    const recordExercises = new Set<string>();
-    for (const sample of currentSetsByWorkoutId.get(workout.id) ?? []) {
-      const best = previous.get(sample.exerciseId);
-      if (!best?.has_history) continue;
-      const e1rm = estimateOneRepMax(sample.weight, sample.reps) ?? 0;
-      if ((sample.weight ?? 0) > best.best_weight || e1rm > best.best_e1rm) recordExercises.add(sample.exerciseId);
-    }
-    counts.set(workout.id, recordExercises.size);
+    const baseline = summaries.filter(row => row.workout_id === workout.id);
+    const recordSets = findWorkoutRecordSets(currentSetsByWorkoutId.get(workout.id) ?? [], baseline);
+    counts.set(workout.id, recordSets.length);
   }
   return counts;
-}
-
-function estimateOneRepMax(weight: number | null, reps: number | null): number | null {
-  if (weight === null || reps === null) {
-    return null;
-  }
-
-  if (!Number.isFinite(weight) || !Number.isFinite(reps) || weight <= 0 || reps <= 0) {
-    return null;
-  }
-
-  return weight * (1 + reps / 30);
 }
 
 function toErrorMessage(error: unknown): string {
@@ -380,131 +328,10 @@ export async function getExerciseReferenceData(exerciseIds: string[], currentWor
   });
 }
 
-export async function getLastExerciseRestTimes(exerciseIds: string[]): Promise<Record<string, number>> {
-  return (await getExerciseReferenceData(exerciseIds, null)).restTimes;
-}
-
-
-// ---------- Workout History ----------
-
-export async function getWorkoutHistory(limit = 20): Promise<WorkoutHistoryItem[]> {
-  const user = await getSessionUserOrThrow();
-
-  const { data: workouts, error: workoutsError } = await supabase
-    .from('workouts')
-    .select('id,user_id,name,notes,start_time,end_time')
-    .eq('user_id', user.id)
-    .order('start_time', { ascending: false })
-    .limit(limit);
-
-  if (workoutsError) {
-    throw new Error(`Unable to load workout history: ${workoutsError.message}`);
-  }
-
-  if (!workouts || workouts.length === 0) {
-    return [];
-  }
-
-  const workoutIds = workouts.map((w) => w.id);
-
-  const allSets = await loadAllRows(() => supabase.from('sets')
-    .select('id,workout_id,set_number,weight,reps,rir,set_type,exercises(name,name_en,name_pt,muscle_group)')
-    .in('workout_id', workoutIds), 'Unable to load workout sets');
-
-  const setsByWorkout = new Map<string, WorkoutHistorySet[]>();
-
-  for (const raw of allSets ?? []) {
-    const workoutId = raw.workout_id;
-    if (!workoutId) continue;
-
-    const exerciseData = raw.exercises as {
-      name: string;
-      name_en: string | null;
-      name_pt: string | null;
-      muscle_group: string | null;
-    } | null;
-
-    const set: WorkoutHistorySet = {
-      id: raw.id,
-      set_number: raw.set_number,
-      weight: raw.weight,
-      reps: raw.reps,
-      rir: raw.rir,
-      set_type: normalizeSetType((raw as { set_type: string | null }).set_type),
-      exercise_name: exerciseData?.name ?? 'Unknown',
-      name_en: exerciseData?.name_en ?? null,
-      name_pt: exerciseData?.name_pt ?? null,
-      muscle_group: exerciseData?.muscle_group ?? null,
-    };
-
-    const existing = setsByWorkout.get(workoutId) ?? [];
-    existing.push(set);
-    setsByWorkout.set(workoutId, existing);
-  }
-
-  return workouts.map((workout) => {
-    const sets = setsByWorkout.get(workout.id) ?? [];
-
-    let totalVolume = 0;
-    for (const s of sets) {
-      const w = s.weight ?? 0;
-      const r = s.reps ?? 0;
-      totalVolume += w * r;
-    }
-
-    const uniqueExercises = dedupeExerciseNames(
-      sets.map((s) => ({ name: s.exercise_name, name_en: s.name_en, name_pt: s.name_pt }))
-    );
-
-    return {
-      id: workout.id,
-      name: workout.name,
-      notes: workout.notes,
-      start_time: workout.start_time,
-      end_time: workout.end_time,
-      sets,
-      totalVolume: Math.round(totalVolume),
-      totalSets: sets.length,
-      exerciseNames: uniqueExercises,
-    };
-  });
-}
-
-export async function getWorkoutStats(): Promise<WorkoutStats> {
-  const history = await getWorkoutHistory(100);
-
-  let totalVolume = 0;
-  let totalSets = 0;
-
-  for (const workout of history) {
-    totalVolume += workout.totalVolume;
-    totalSets += workout.totalSets;
-  }
-
-  return {
-    totalWorkouts: history.length,
-    totalVolume: Math.round(totalVolume),
-    totalSets,
-  };
-}
-
 export async function getPreviousExercisePerformance(exerciseId: string, currentWorkoutId: string | null): Promise<PreviousExercisePerformanceSet[]> {
   const id = normalizeOptionalId(exerciseId);
   if (!id) throw new Error('Exercise id is required to load previous performance.');
   return (await getExerciseReferenceData([id], currentWorkoutId)).previousByExerciseId[id] ?? [];
-}
-
-/**
- * All-time best weight and estimated 1RM per exercise, across every finished
- * workout except the one in progress.
- *
- * Deliberately not built on getPreviousExercisePerformance: that returns only
- * the most recent session with the exercise, so beating it is not the same as
- * setting a record. Using it for a live "PR" hint would contradict the count on
- * the finish screen, which compares against the whole history.
- */
-export async function getExercisePersonalBests(exerciseIds: string[], currentWorkoutId: string | null): Promise<Record<string, PersonalBest>> {
-  return (await getExerciseReferenceData(exerciseIds, currentWorkoutId)).bests;
 }
 
 async function getFeedParticipantIds(userId: string): Promise<string[]> {
@@ -1117,7 +944,7 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
 
     const estimatedOneRepMax = estimateOneRepMax(setItem.weight, setItem.reps);
 
-    if (estimatedOneRepMax !== null) {
+    if (estimatedOneRepMax > 0) {
       hasEstimated1RM = true;
       bestEstimated1RM = Math.max(bestEstimated1RM, estimatedOneRepMax);
     }
@@ -1127,49 +954,20 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
   const recordSetIds: string[] = [];
   let prCheckFailed = false;
   try {
-    const currentSamples: PersonalRecordSetSample[] = detailsExercises.flatMap((exercise) =>
-      exercise.sets.map((setItem) => ({
+    const currentSamples = detailsExercises.flatMap(exercise =>
+      exercise.sets.map(set => ({
+        id: set.id,
         exerciseId: exercise.exercise_id,
-        weight: setItem.weight,
-        reps: setItem.reps,
+        weight: set.weight,
+        reps: set.reps,
       }))
     );
 
-    const exerciseIds = [...new Set(currentSamples.map((sample) => sample.exerciseId).filter(Boolean))];
-
-    if (exerciseIds.length > 0) {
+    if (currentSamples.length > 0) {
       const summaries = await getWorkoutRecordSummaries([workout.id]);
-      if (summaries.length > 0) {
-        prCount = (await resolvePrCountsByWorkoutId([workout], new Map([[workout.id, currentSamples]]), summaries)).get(workout.id) ?? 0;
-
-        // Naming the set, not just counting it.
-        //
-        // At most one set per exercise is credited, because prCount counts one
-        // record per exercise: marking two sets under a card that says 1 would
-        // be the same contradiction in a different place. Of the sets that beat
-        // the stored best, the strongest is the one credited — the trophy
-        // belongs on the best lift of the session, not on whichever set edged
-        // past the old number first.
-        const bestByExerciseId = new Map<string, PersonalBest>(summaries.filter(row => row.has_history).map(row => [
-          row.exercise_id, {bestWeight: row.best_weight, bestE1rm: row.best_e1rm},
-        ]));
-
-        for (const exercise of detailsExercises) {
-          const previousBest = bestByExerciseId.get(exercise.exercise_id) ?? EMPTY_PERSONAL_BEST;
-
-          const recordSet = exercise.sets
-            .filter((setItem) => isRecordSet(setItem, previousBest))
-            .sort((left, right) => {
-              const byWeight = (right.weight ?? 0) - (left.weight ?? 0);
-              if (byWeight !== 0) return byWeight;
-              return (right.reps ?? 0) - (left.reps ?? 0);
-            })[0];
-
-          if (recordSet) {
-            recordSetIds.push(recordSet.id);
-          }
-        }
-      }
+      const records = findWorkoutRecordSets(currentSamples, summaries);
+      prCount = records.length;
+      recordSetIds.push(...records.map(set => set.id));
     }
   } catch (error) {
     prCheckFailed = true;
@@ -1324,10 +1122,6 @@ export async function getUserWorkouts(
 
   const recordCounts = await resolvePrCountsByWorkoutId(cards, collectWorkoutCardSamples(cards), recordSummaries);
   return cards.map(card => ({ ...card, prCount: recordCounts.get(card.id) ?? 0 }));
-}
-
-export async function getWorkoutFeed(page = 0, limit = 20): Promise<WorkoutFeedItem[]> {
-  return getFeedWorkouts(page, limit);
 }
 
 export function getErrorMessage(error: unknown): string {

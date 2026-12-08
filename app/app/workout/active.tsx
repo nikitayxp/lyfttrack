@@ -23,7 +23,6 @@ import {
   EXERCISE_MUSCLE_TRANSLATION_KEY,
   type ExerciseEquipmentKey,
   type ExerciseMuscleKey,
-  getExerciseMuscleTranslationKey,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
@@ -74,11 +73,10 @@ import {
   toSafeNumber,
 } from '@/utils/inputValidation';
 import {
-  getLocalizedExerciseMuscle,
   getLocalizedExerciseName,
 } from '@/utils/exerciseLocalization';
 import Reanimated, { FadeInDown } from 'react-native-reanimated';
-import { matchesExerciseSearch } from '@/utils/exerciseSearch';
+import { getCatalogMuscleLabel, matchesExerciseSearch } from '@/utils/exerciseSearch';
 import {
   EMPTY_PERSONAL_BEST,
   isRecordSet,
@@ -736,19 +734,6 @@ export default function ActiveWorkout() {
     ? copyWorkoutPreloadError
     : templatePreloadError;
 
-  const getExerciseMuscleLabel = (exercise: ExerciseRow): string => {
-    const muscleKey = getExerciseMuscleTranslationKey({
-      muscleGroup: exercise.muscle_group,
-      muscleEn: exercise.muscle_en,
-      musclePt: exercise.muscle_pt,
-      name: exercise.name,
-      nameEn: exercise.name_en,
-      namePt: exercise.name_pt,
-    });
-
-    return muscleKey ? t(muscleKey) : getLocalizedExerciseMuscle(exercise, language) ?? t('exercise.general');
-  };
-
   const getExerciseEquipmentLabel = (exercise: ExerciseRow): string => {
     const equipmentKey = getEquipmentTranslationKey(exercise.equipment);
     return equipmentKey ? t(equipmentKey) : exercise.equipment ?? t('exercise.equipment.bodyweight');
@@ -760,7 +745,7 @@ export default function ActiveWorkout() {
         exercise,
         exercisePickerQuery,
         getLocalizedExerciseName(exercise, language),
-        getExerciseMuscleLabel(exercise)
+        getCatalogMuscleLabel(exercise, language, t)
       )
     );
   }, [catalogExercises, exercisePickerQuery, language, t]);
@@ -775,13 +760,7 @@ export default function ActiveWorkout() {
       return [{ key: 'results', titleKey: null, data: filteredCatalogExercises }];
     }
 
-    const visibleById = new Map(filteredCatalogExercises.map((exercise) => [exercise.id, exercise]));
-    const recentItems = recentExerciseIds
-      .slice(0, PICKER_RECENT_LIMIT)
-      .flatMap((id) => {
-        const match = visibleById.get(id);
-        return match ? [match] : [];
-      });
+    const recentItems = orderExercisesByIds(filteredCatalogExercises, recentExerciseIds.slice(0, PICKER_RECENT_LIMIT));
 
     if (recentItems.length === 0) {
       return [{ key: 'all', titleKey: null, data: filteredCatalogExercises }];
@@ -1471,7 +1450,7 @@ export default function ActiveWorkout() {
                         <View style={styles.modalExerciseTextWrap}>
                           <Text style={styles.modalExerciseName}>{exerciseLabel}</Text>
                           <Text style={styles.modalExerciseMeta}>
-                            {getExerciseMuscleLabel(exercise)} - {getExerciseEquipmentLabel(exercise)}
+                            {getCatalogMuscleLabel(exercise, language, t)} - {getExerciseEquipmentLabel(exercise)}
                           </Text>
                         </View>
                       </TouchableOpacity>

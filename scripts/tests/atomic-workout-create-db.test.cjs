@@ -1,8 +1,6 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
@@ -14,11 +12,10 @@ const exercises = [{ exercise_id: exercise, order: 1, rest_time: 90, notes: 'Con
 const set = { exercise_id: exercise, set_number: 1, weight: 30.25, reps: 8, rir: 2, set_type: 'normal', side: 'both' };
 
 test('creation is transactional, owner-scoped and repeatable in PostgreSQL', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
     create table exercises (id uuid primary key, created_by uuid);
     create table workout_templates (id uuid primary key, user_id uuid);
@@ -39,8 +36,8 @@ test('creation is transactional, owner-scoped and repeatable in PostgreSQL', asy
     grant select on exercises, workout_templates to authenticated;
     grant select, insert, update on workouts to authenticated; grant select, insert on workout_exercises, sets to authenticated;
   `);
-  await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261018140000_atomic_workout_creation.sql'), 'utf8'));
-  await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261116111500_workout_template_ownership.sql'), 'utf8'));
+  await db.exec(readMigration('20261018140000_atomic_workout_creation.sql'));
+  await db.exec(readMigration('20261116111500_workout_template_ownership.sql'));
   const save = async (workout = header, relations = exercises, sets = [set], expectedUser = owner) => (await db.query(
     'select public.create_workout_atomic($1::uuid, $2::jsonb, $3::jsonb, $4::jsonb) result',
     [expectedUser, JSON.stringify(workout), JSON.stringify(relations), JSON.stringify(sets)],

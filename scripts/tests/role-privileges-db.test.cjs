@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { test } = require('node:test');
-const { PGlite } = require('@electric-sql/pglite');
 
 const root = path.resolve(__dirname, '../..');
 const migrationName = '20261027094000_tighten_role_privileges.sql';
@@ -24,14 +24,12 @@ function functionDefinition(file, name) {
   return source.slice(start, end + 3);
 }
 
-async function createDb({ remoteObjects = false } = {}) {
-  const db = await PGlite.create();
+async function createDb(t, { remoteObjects = false } = {}) {
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role anon; create role authenticated; create role unrelated;
     create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id', true), '')::uuid
-    $$;
+    ${testAuthUidSql}
     grant usage on schema public, auth to anon, authenticated, unrelated;
     create table auth.users(id uuid primary key);
     create table public.profiles(
@@ -137,8 +135,7 @@ async function seedAccountData(db) {
 }
 
 test('role hardening applies twice without remote-only tables or functions', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await apply(db);
   await apply(db);
   assert.equal((await db.query('select count(*)::int n from public.profiles')).rows[0].n, 2);
@@ -146,8 +143,7 @@ test('role hardening applies twice without remote-only tables or functions', asy
 });
 
 test('anonymous table access and inherited PUBLIC grants are removed', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await db.exec('grant all on public.workouts to public; grant select(username) on public.profiles to public');
   await apply(db);
   for (const table of appTables) {
@@ -163,8 +159,7 @@ test('anonymous table access and inherited PUBLIC grants are removed', async t =
 });
 
 test('authenticated CRUD remains available without table administration privileges', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await apply(db);
   const version = Number((await db.query("select current_setting('server_version_num') version")).rows[0].version);
   for (const table of appTables) {
@@ -186,8 +181,7 @@ test('authenticated CRUD remains available without table administration privileg
 });
 
 test('definer helpers require authentication and use an empty search path', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await apply(db);
   const functions = await db.query(`
     select p.proname,p.proconfig,has_function_privilege('anon',p.oid,'EXECUTE') anonymous,
@@ -213,8 +207,7 @@ test('definer helpers require authentication and use an empty search path', asyn
 });
 
 test('cleanup helpers remove only the signed-in account data', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await seedAccountData(db);
   await apply(db);
   await asRole(db, 'authenticated', async () => {
@@ -230,8 +223,7 @@ test('cleanup helpers remove only the signed-in account data', async t => {
 });
 
 test('account deletion still clears related data and preserves the other account', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await seedAccountData(db);
   await db.query('insert into public.friend_requests(id,from_user_id,to_user_id) values ($1,$2,$3)', [requestId, other, owner]);
   await db.query('insert into public.friends(user_low_id,user_high_id,created_by_request_id) values ($1,$2,$3)', [owner, other, requestId]);
@@ -250,8 +242,7 @@ test('account deletion still clears related data and preserves the other account
 });
 
 test('friendship RPC and trigger execution survive anonymous function revocation', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await db.query("update public.profiles set visibility='friends' where id=$1", [other]);
   await db.query('insert into public.friend_requests(id,from_user_id,to_user_id) values ($1,$2,$3)', [requestId, other, owner]);
   await apply(db);
@@ -273,8 +264,7 @@ test('friendship RPC and trigger execution survive anonymous function revocation
 });
 
 test('profile column restrictions stay intact after table privilege hardening', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await db.exec(readMigration('20261027092000_private_profile_fields.sql'));
   await db.exec(readMigration('20261027092100_private_profile_cards.sql'));
   await db.exec(`
@@ -316,8 +306,7 @@ test('profile column restrictions stay intact after table privilege hardening', 
 });
 
 test('the unversioned project table is quarantined without deleting its row', async t => {
-  const db = await createDb({ remoteObjects: true });
-  t.after(() => db.close());
+  const db = await createDb(t, { remoteObjects: true });
   await apply(db);
   await apply(db);
   assert.deepEqual((await db.query('select * from public.projeto_ativo')).rows, [{ id: 1, name: 'Keep this existing row' }]);
@@ -328,8 +317,7 @@ test('the unversioned project table is quarantined without deleting its row', as
 });
 
 test('legacy routines are retained for support and account deletion without client access', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await seedAccountData(db);
   await db.query('insert into public.friend_requests(id,from_user_id,to_user_id) values ($1,$2,$3)', [requestId, other, owner]);
   await db.query('insert into public.friends(user_low_id,user_high_id,created_by_request_id) values ($1,$2,$3)', [owner, other, requestId]);

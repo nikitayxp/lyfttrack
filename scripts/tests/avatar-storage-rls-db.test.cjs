@@ -1,22 +1,19 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const own = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
 const migration = path.resolve(__dirname, '../../supabase/migrations/20261019140000_avatar_storage_ownership.sql');
 
 test('avatar writes are scoped to the authenticated folder while avatars stay publicly readable', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon;
     create schema auth; create schema storage;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id',true),'')::uuid
-    $$;
+    ${testAuthUidSql}
     create function storage.foldername(name text) returns text[] language sql immutable as $$
       select string_to_array(substring(name from '^(.*)/[^/]*$'), '/')
     $$;

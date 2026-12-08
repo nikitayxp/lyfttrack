@@ -1,18 +1,15 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 test('username availability works before sign-in without exposing private profile rows', async t => {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role anon; create role authenticated; create role unrelated;
     create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id', true), '')::uuid
-    $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated;
     create table public.profiles(id uuid primary key, username text unique, bio text);
     alter table public.profiles enable row level security;

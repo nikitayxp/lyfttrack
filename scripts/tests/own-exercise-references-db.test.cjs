@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const attacker = '00000000-0000-0000-0000-000000000002';
@@ -11,11 +11,11 @@ const ownerCustom = '10000000-0000-0000-0000-000000000002';
 const attackerCustom = '10000000-0000-0000-0000-000000000003';
 const migration = path.resolve(__dirname, '../../supabase/migrations/20261027090000_own_exercise_references.sql');
 
-async function createDb() {
-  const db = await PGlite.create();
+async function createDb(t) {
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
     create table exercises(id uuid primary key, is_custom boolean not null, created_by uuid, name text);
     create table workouts(id uuid primary key default gen_random_uuid(), user_id uuid);
@@ -76,8 +76,7 @@ async function asAttacker(db, work) {
 }
 
 test('before the migration another account can attach your private custom exercise', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await asAttacker(db, () =>
     db.query('insert into workout_exercises(workout_id, exercise_id) values ($1, $2)', [workoutId, ownerCustom])
   );
@@ -86,8 +85,7 @@ test('before the migration another account can attach your private custom exerci
 });
 
 test('only catalog exercises and your own custom exercises can be referenced', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await db.exec(fs.readFileSync(migration, 'utf8'));
   await assert.doesNotReject(db.exec(fs.readFileSync(migration, 'utf8')), 'the migration must be safe to apply again');
 

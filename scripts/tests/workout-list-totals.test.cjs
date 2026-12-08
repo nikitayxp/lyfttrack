@@ -4,13 +4,13 @@ const createSourceLoader = require('./load-source.cjs');
 
 function setup(cap=1000, rpc = async () => ({data: [], error: null}), {
   setRequests = [], setsPerWorkout = 60, exposesCount = true,
-  embeddedHistory = false, embeddedCount = true, requests = [],
+  embeddedHistory = false, embeddedCount = true, requests = [], transformSet = set => set,
 } = {}) {
   const workouts = Array.from({ length: 20 }, (_, i) => ({
     id: `w${i}`, user_id: 'owner', name: `Workout ${i}`,
     start_time: '2026-10-17T09:00:00Z', end_time: '2026-10-17T10:00:00Z',
   }));
-  const sets = Array.from({ length: workouts.length * setsPerWorkout }, (_, i) => ({
+  const sets = Array.from({ length: workouts.length * setsPerWorkout }, (_, i) => transformSet({
     id: `s${String(i).padStart(5, '0')}`, workout_id: workouts[Math.floor(i / setsPerWorkout)].id,
     exercise_id: 'exercise', set_number: i % setsPerWorkout + 1, weight: 10, reps: 2,
     set_type: i % setsPerWorkout === 0 ? 'warmup' : 'normal',
@@ -166,4 +166,49 @@ test('deferred history returns complete cards before requesting records', async 
   assert.equal(calls, 1);
   finish({ data: result.map(w => ({workout_id:w.id, exercise_id:'exercise', has_history:true, best_weight:1, best_e1rm:1})), error: null });
   assert.equal((await records).get(result[0].id), 1);
+});
+
+test('cards and details agree when a previously recorded exercise has zero maxima', async () => {
+  const prior = [{ workout_id: 'w0', exercise_id: 'exercise', has_history: true, best_weight: 0, best_e1rm: 0 }];
+  const service = setup(1000, async () => ({ data: prior, error: null }), { setsPerWorkout: 3 });
+  const cards = await service.getUserWorkouts('owner');
+  const details = await service.getWorkoutDetails('w0');
+  assert.equal(cards[0].prCount, 1);
+  assert.deepEqual(Array.from(details.recordSetIds), ['s00000']);
+});
+
+test('record lookup failure leaves the workout detail available with unknown records', async () => {
+  const service = setup(1000, async () => ({ data: null, error: { message: 'offline' } }), { setsPerWorkout: 3 });
+  const details = await service.getWorkoutDetails('w0');
+  assert.equal(details.totalSets, 3);
+  assert.equal(details.prCheckFailed, true);
+  assert.deepEqual(Array.from(details.recordSetIds), []);
+});
+
+test('details give one trophy across repeated exercise blocks, with stable ties', async () => {
+  const prior = [{ workout_id: 'w0', exercise_id: 'exercise', has_history: true, best_weight: 10, best_e1rm: 12 }];
+  const service = setup(1000, async () => ({ data: prior, error: null }), {
+    setsPerWorkout: 4,
+    transformSet: set => ({
+      ...set,
+      workout_exercise_id: set.set_number < 3 ? 'first-block' : 'second-block',
+      weight: set.set_number === 1 ? 12 : 15,
+      reps: set.set_number === 2 ? 2 : 3,
+    }),
+  });
+  const details = await service.getWorkoutDetails('w0');
+  assert.equal(details.exercises.length, 2);
+  assert.equal(details.prCount, 1);
+  assert.deepEqual(Array.from(details.recordSetIds), ['s00002']);
+});
+
+test('a summary without history never awards a record, and RIR only adjusts the stats estimate', async () => {
+  const load = createSourceLoader();
+  const { findWorkoutRecordSets } = load('app/src/utils/personalRecords.ts');
+  const { estimateOneRepMax } = load('app/src/utils/estimateOneRepMax.ts');
+  const set = { exerciseId: 'exercise', weight: 30, reps: 3, rir: 1 };
+  const summary = { exercise_id: 'exercise', best_weight: 30, best_e1rm: 33 };
+  assert.equal(findWorkoutRecordSets([set], [{ ...summary, has_history: false }]).length, 0);
+  assert.equal(findWorkoutRecordSets([set], [{ ...summary, has_history: true }]).length, 0);
+  assert.equal(estimateOneRepMax(set.weight, set.reps, set.rir), 34);
 });

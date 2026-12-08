@@ -1,3 +1,9 @@
+import { getExerciseMuscleTranslationKey, normalizeEquipmentKey, resolveExerciseMuscleKey } from '@/constants/exerciseCatalog';
+import type { AppLanguage } from '@/i18n/resources';
+import type { ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
+import type { Tables } from '@/types/database';
+import { getLocalizedExerciseMuscle, getLocalizedExerciseName } from '@/utils/exerciseLocalization';
+
 type ExerciseSearchFields = {
   name?: string | null;
   name_en?: string | null;
@@ -65,6 +71,83 @@ export function matchesExerciseSearch(
   const words = haystack.split(' ').filter(Boolean);
 
   return tokens.every((token) => tokenMatchesHaystack(token, haystack, words));
+}
+
+export function orderExercisesByIds<T extends { id: string }>(items: readonly T[], ids: readonly string[]): T[] {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  return ids.flatMap((id) => {
+    const match = byId.get(id);
+    return match ? [match] : [];
+  });
+}
+
+type CatalogExercise = Pick<Tables<'exercises'>,
+  'id' | 'name' | 'name_en' | 'name_pt' | 'aliases' | 'muscle_group' | 'muscle_en' | 'muscle_pt' | 'equipment' | 'is_custom'
+>;
+type Translate = (key: string) => string;
+
+function muscleFields(exercise: CatalogExercise) {
+  return {
+    muscleGroup: exercise.muscle_group,
+    muscleEn: exercise.muscle_en,
+    musclePt: exercise.muscle_pt,
+    name: exercise.name,
+    nameEn: exercise.name_en,
+    namePt: exercise.name_pt,
+  };
+}
+
+export function getCatalogMuscleLabel(exercise: CatalogExercise, language: AppLanguage, translate: Translate): string {
+  const key = getExerciseMuscleTranslationKey(muscleFields(exercise));
+  return key
+    ? translate(key)
+    : getLocalizedExerciseMuscle(exercise, language) ?? translate('exercise.general');
+}
+
+type CatalogProjection = {
+  language: AppLanguage;
+  translate: Translate;
+  query?: string;
+  muscle?: ExerciseLibraryMuscleFilter | 'recent' | 'custom';
+  equipment?: ExerciseLibraryEquipmentFilter;
+  recentIds?: readonly string[];
+};
+
+export function projectExerciseCatalog<Exercise extends CatalogExercise>(
+  catalog: readonly Exercise[],
+  { language, translate, query = '', muscle = 'all', equipment = 'all', recentIds = [] }: CatalogProjection
+): { title: string; data: Exercise[] }[] {
+  const singleGroupKey = muscle === 'recent' ? 'exercise.filterRecent'
+    : muscle === 'custom' ? 'exercise.filterMyExercises' : null;
+  const singleGroupTitle = singleGroupKey ? translate(singleGroupKey) : null;
+  const groups = new Map<string, Exercise[]>(singleGroupTitle === null ? [] : [[singleGroupTitle, []]]);
+  const ordered = muscle === 'recent' ? orderExercisesByIds(catalog, recentIds) : catalog;
+  for (const exercise of ordered) {
+    if (muscle === 'custom' && !exercise.is_custom) {
+      continue;
+    }
+    if (muscle !== 'recent' && muscle !== 'custom' && muscle !== 'all' && resolveExerciseMuscleKey(muscleFields(exercise)) !== muscle) {
+      continue;
+    }
+    if (equipment !== 'all' && normalizeEquipmentKey(exercise.equipment) !== equipment) {
+      continue;
+    }
+
+    const label = getCatalogMuscleLabel(exercise, language, translate);
+    if (!matchesExerciseSearch(exercise, query, getLocalizedExerciseName(exercise, language), label)) {
+      continue;
+    }
+
+    const title = singleGroupTitle ?? label;
+    const group = groups.get(title);
+    if (group) {
+      group.push(exercise);
+    } else {
+      groups.set(title, [exercise]);
+    }
+  }
+
+  return [...groups].sort(([left], [right]) => left.localeCompare(right)).map(([title, data]) => ({ title, data }));
 }
 
 // ponytail: one runnable check; no test framework in app/

@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const own = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
@@ -10,14 +10,12 @@ const ownership = path.resolve(__dirname, '../../supabase/migrations/20261019140
 const migration = path.resolve(__dirname, '../../supabase/migrations/20261027093000_avatar_bucket_limits.sql');
 const limitMigration = path.resolve(__dirname, '../../supabase/migrations/20261027093100_avatar_two_megabyte_limit.sql');
 
-async function createDb() {
-  const db = await PGlite.create();
+async function createDb(t) {
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon;
     create schema auth; create schema storage;
-    create function auth.uid() returns uuid language sql stable as $$
-      select nullif(current_setting('test.user_id',true),'')::uuid
-    $$;
+    ${testAuthUidSql}
     create function storage.foldername(name text) returns text[] language sql immutable as $$
       select string_to_array(substring(name from '^(.*)/[^/]*$'), '/')
     $$;
@@ -46,14 +44,12 @@ async function names(db, role, userId) {
 }
 
 test('before the migration anyone can list every avatar folder', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   assert.deepEqual(await names(db, 'anon'), [`${own}/me.jpg`, `${other}/them.jpg`]);
 });
 
 test('avatar listing is limited to the own folder and the bucket only takes small images', async t => {
-  const db = await createDb();
-  t.after(() => db.close());
+  const db = await createDb(t);
   await db.exec(fs.readFileSync(migration, 'utf8'));
   await assert.doesNotReject(db.exec(fs.readFileSync(migration, 'utf8')), 'the migration must be safe to apply again');
   await db.exec(fs.readFileSync(limitMigration, 'utf8'));

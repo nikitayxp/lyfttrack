@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const copier = '00000000-0000-0000-0000-000000000002';
@@ -20,11 +20,10 @@ const relations = [
 ];
 
 async function createDb(t) {
-  const db = await PGlite.create();
-  t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon;
     grant execute on function auth.uid() to authenticated, anon;
     create table auth.users(id uuid primary key);

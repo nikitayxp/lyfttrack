@@ -1,16 +1,15 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const fs = require('node:fs');
-const {PGlite} = require('@electric-sql/pglite');
 const owner = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
 const ex = '10000000-0000-0000-0000-000000000001';
 const ids = Array.from({length:5}, (_,i)=>`20000000-0000-0000-0000-${String(i+1).padStart(12,'0')}`);
 test('batch read RPCs preserve PR chronology and obey caller RLS', async t => {
- const db=await PGlite.create(); t.after(()=>db.close());
+ const db = await createTestDatabase(t);
  await db.exec(`
  create role authenticated; create role anon; create schema auth;
- create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+ ${testAuthUidSql}
  grant usage on schema auth to authenticated; grant execute on function auth.uid() to authenticated;
  create table profiles(id uuid primary key, username text);
  create table workouts(id uuid primary key, user_id uuid, start_time timestamptz, end_time timestamptz, name text);
@@ -34,7 +33,7 @@ test('batch read RPCs preserve PR chronology and obey caller RLS', async t => {
  create policy own_comment on workout_comments for select to authenticated using(exists(select 1 from workouts w where w.id=workout_id));
  grant select on profiles,workouts,sets,workout_comments,workout_exercises to authenticated;
  `);
- await db.exec(fs.readFileSync('supabase/migrations/20261026221000_batched_read_models.sql','utf8'));
+ await db.exec(readMigration('20261026221000_batched_read_models.sql'));
  await db.exec(`set role authenticated; set test.user_id='${owner}'`);
  const rpc = async (name, arg) => (await db.query(`select public.${name}($1::uuid[]) value`, [arg])).rows[0].value;
  const rows = await rpc('workout_record_summaries', ids);

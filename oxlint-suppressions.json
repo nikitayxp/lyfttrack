@@ -361,7 +361,7 @@
       "count": 7
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "no-unused-vars": {
       "count": 1
@@ -569,9 +569,6 @@
     },
     "quality/no-known-value-widening": {
       "count": 1
-    },
-    "react-hooks/exhaustive-deps": {
-      "count": 2
     },
     "react/set-state-in-effect": {
       "count": 3
@@ -1203,7 +1200,7 @@
   },
   "app/src/services/sessionRepository.ts": {
     "curly": {
-      "count": 4
+      "count": 3
     },
     "eqeqeq": {
       "count": 6
@@ -1214,17 +1211,11 @@
     "no-console": {
       "count": 2
     },
-    "quality/no-array-filter-map": {
-      "count": 1
-    },
     "quality/no-known-value-widening": {
       "count": 1
     },
-    "typescript/no-import-type-side-effects": {
-      "count": 1
-    },
     "typescript/no-non-null-assertion": {
-      "count": 3
+      "count": 2
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
@@ -1339,19 +1330,16 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 15
+      "count": 11
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
+      "count": 2
     },
     "no-console": {
       "count": 6
     },
     "no-useless-assignment": {
       "count": 2
-    },
-    "quality/no-array-filter-map": {
-      "count": 1
     },
     "quality/no-chained-type-assertions": {
       "count": 1
@@ -1363,7 +1351,7 @@
       "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 7
@@ -1441,9 +1429,6 @@
     }
   },
   "app/src/utils/personalRecords.ts": {
-    "eqeqeq": {
-      "count": 3
-    },
     "no-console": {
       "count": 5
     }

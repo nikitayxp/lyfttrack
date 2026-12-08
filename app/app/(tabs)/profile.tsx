@@ -1,5 +1,6 @@
 import { useProfileWorkoutHistory } from '@/hooks/useProfileWorkoutHistory';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
+import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -25,9 +26,6 @@ import { WORKOUTS_IMPORTED_EVENT } from '@/services/import/importEvents';
 import { EmptyState } from '@/components/common/EmptyState';
 import { FeedCommentsModal } from '@/components/feed/FeedCommentsModal';
 import { WorkoutFeedCard } from '@/components/feed/WorkoutFeedCard';
-import {
-  toggleLike,
-} from '@/services/interactionService';
 import { getProfile, type ProfileRow } from '@/services/profileService';
 import { addWeight, getWeightHistory, parseBodyWeightInput, type BodyMeasurementEntry } from '@/services/measurementService';
 import { getAllTimePRs, type AllTimePR } from '@/services/statsService';
@@ -55,12 +53,6 @@ const MAX_WEIGHT_HISTORY_ITEMS = 30;
 function createWeightUiTraceId(scope: 'profile'): string {
   return `${scope}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
-
-type FeedLikeInteractionState = {
-  hasLiked: boolean;
-  likesCount: number;
-  isPending: boolean;
-};
 
 function initialsFromName(value: string): string {
   return value
@@ -235,7 +227,9 @@ export default function ProfileScreen() {
   const [historyMonths, setHistoryMonths] = useState<WorkoutMonthBucket[]>([]);
   const bootstrapRequestRef = useRef(0);
   const hasFocusedProfileRef = useRef(false);
-  const [optimisticLikeState, setOptimisticLikeState] = useState<Record<string, FeedLikeInteractionState>>({});
+  const { optimisticLikeState, handleToggleLike, retainWorkoutLikes } = useWorkoutLikes(
+    error => showAlert(showToast, t('profile.likeUpdateError'), getErrorMessage(error), 'error'),
+  );
   const {
     commentCountByWorkoutId, comments: selectedWorkoutComments, hasMoreComments,
     isCommentsLoading, isLoadingMoreComments, commentsError, isSendingComment,
@@ -244,21 +238,9 @@ export default function ProfileScreen() {
   } = useWorkoutComments(message => showAlert(showToast, t('profile.commentAddError'), message, 'error'));
 
   const resetHistoryInteractions = useCallback((data: WorkoutFeedItem[]) => {
-    setOptimisticLikeState((currentState) => {
-      const validWorkoutIds = new Set(data.map((item) => item.id));
-      const nextState: Record<string, FeedLikeInteractionState> = {};
-
-      for (const [workoutId, state] of Object.entries(currentState)) {
-        if (validWorkoutIds.has(workoutId)) {
-          nextState[workoutId] = state;
-        }
-      }
-
-      return nextState;
-    });
-
+    retainWorkoutLikes(data);
     retainWorkoutComments(data);
-  }, [retainWorkoutComments]);
+  }, [retainWorkoutComments, retainWorkoutLikes]);
 
   const { workouts, historyError, isLoadingHistory, isLoadingMore, reloadHistory, loadNextHistoryPage, removeWorkout, stopInitialLoad } =
     useProfileWorkoutHistory(authUserId, historyPeriodKey, historySearch, resetHistoryInteractions);
@@ -491,78 +473,6 @@ export default function ProfileScreen() {
   const handleStartFreeWorkout = useCallback(() => {
     router.push('/workout/active' as any);
   }, []);
-
-  const handleToggleLike = useCallback(async (workout: WorkoutFeedItem) => {
-    let previousState: FeedLikeInteractionState | undefined;
-    let optimisticState: FeedLikeInteractionState | null = null;
-
-    setOptimisticLikeState((currentState) => {
-      previousState = currentState[workout.id];
-
-      if (previousState?.isPending) {
-        return currentState;
-      }
-
-      const currentHasLiked = previousState?.hasLiked ?? workout.has_liked;
-      const currentLikesCount = previousState?.likesCount ?? workout.likes_count;
-
-      optimisticState = {
-        hasLiked: !currentHasLiked,
-        likesCount: Math.max(0, currentLikesCount + (!currentHasLiked ? 1 : -1)),
-        isPending: true,
-      };
-
-      return {
-        ...currentState,
-        [workout.id]: optimisticState,
-      };
-    });
-
-    if (!optimisticState) {
-      return;
-    }
-
-    const optimisticSnapshot = optimisticState;
-
-    try {
-      const result = await toggleLike(workout.id);
-
-      setOptimisticLikeState((currentState) => {
-        const existingState = currentState[workout.id] ?? optimisticSnapshot;
-        let resolvedLikesCount = existingState.likesCount;
-
-        if (result.liked !== existingState.hasLiked) {
-          resolvedLikesCount = Math.max(0, existingState.likesCount + (result.liked ? 1 : -1));
-        }
-
-        return {
-          ...currentState,
-          [workout.id]: {
-            hasLiked: result.liked,
-            likesCount: resolvedLikesCount,
-            isPending: false,
-          },
-        };
-      });
-    } catch (error) {
-      setOptimisticLikeState((currentState) => {
-        const nextState = { ...currentState };
-
-        if (previousState) {
-          nextState[workout.id] = {
-            ...previousState,
-            isPending: false,
-          };
-        } else {
-          delete nextState[workout.id];
-        }
-
-        return nextState;
-      });
-
-      showAlert(showToast, t('profile.likeUpdateError'), getErrorMessage(error), 'error');
-    }
-  }, [showToast, t]);
 
   const openWeightModal = useCallback(() => {
     const initialValue = latestWeightEntry ? formatWeightKg(latestWeightEntry.weight) : '';

@@ -1,5 +1,6 @@
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
+import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -16,9 +17,6 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
-import {
-  toggleLike,
-} from '@/services/interactionService';
 import {
   getErrorMessage,
   getFeedWorkoutPage,
@@ -37,12 +35,6 @@ const SCREEN_BG = palette.bgPrimary;
 const CARD_BG = palette.surface;
 const FEED_PAGE_SIZE = 20;
 
-type FeedLikeInteractionState = {
-  hasLiked: boolean;
-  likesCount: number;
-  isPending: boolean;
-};
-
 export default function FeedScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
@@ -59,7 +51,9 @@ export default function FeedScreen() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const feedEpochRef = useRef(0);
   const isMountedRef = useRef(true);
-  const [optimisticLikeState, setOptimisticLikeState] = useState<Record<string, FeedLikeInteractionState>>({});
+  const { optimisticLikeState, handleToggleLike, retainWorkoutLikes } = useWorkoutLikes(
+    error => showAlert(showToast, t('feed.likeUpdateError'), getErrorMessage(error), 'error'),
+  );
   const {
     commentCountByWorkoutId, comments: selectedWorkoutComments, hasMoreComments,
     isCommentsLoading, isLoadingMoreComments, commentsError, isSendingComment,
@@ -116,19 +110,7 @@ export default function FeedScreen() {
         setCurrentPage(0);
         setHasMore(data.length === FEED_PAGE_SIZE);
 
-        setOptimisticLikeState((currentState) => {
-          const validWorkoutIds = new Set(data.map((item) => item.id));
-          const nextState: Record<string, FeedLikeInteractionState> = {};
-
-          for (const [workoutId, state] of Object.entries(currentState)) {
-            if (validWorkoutIds.has(workoutId)) {
-              nextState[workoutId] = state;
-            }
-          }
-
-          return nextState;
-        });
-
+        retainWorkoutLikes(data);
         retainWorkoutComments(data);
 
         return;
@@ -158,7 +140,7 @@ export default function FeedScreen() {
     } catch (error) {
       if (epoch === feedEpochRef.current) setFeedError(getErrorMessage(error));
     }
-  }, [retainWorkoutComments]);
+  }, [retainWorkoutComments, retainWorkoutLikes]);
 
   const openAthletesExplorer = useCallback(() => {
     router.push('/athletes' as any);
@@ -232,78 +214,6 @@ export default function FeedScreen() {
       setIsLoadingMore(false);
     }
   }, [currentPage, hasMore, isLoading, isLoadingMore, isRefreshing, loadFeedPage]);
-
-  const handleToggleLike = useCallback(async (workout: WorkoutFeedItem) => {
-    let previousState: FeedLikeInteractionState | undefined;
-    let optimisticState: FeedLikeInteractionState | null = null;
-
-    setOptimisticLikeState((currentState) => {
-      previousState = currentState[workout.id];
-
-      if (previousState?.isPending) {
-        return currentState;
-      }
-
-      const currentHasLiked = previousState?.hasLiked ?? workout.has_liked;
-      const currentLikesCount = previousState?.likesCount ?? workout.likes_count;
-
-      optimisticState = {
-        hasLiked: !currentHasLiked,
-        likesCount: Math.max(0, currentLikesCount + (!currentHasLiked ? 1 : -1)),
-        isPending: true,
-      };
-
-      return {
-        ...currentState,
-        [workout.id]: optimisticState,
-      };
-    });
-
-    if (!optimisticState) {
-      return;
-    }
-
-    const optimisticSnapshot = optimisticState;
-
-    try {
-      const result = await toggleLike(workout.id);
-
-      setOptimisticLikeState((currentState) => {
-        const existingState = currentState[workout.id] ?? optimisticSnapshot;
-        let resolvedLikesCount = existingState.likesCount;
-
-        if (result.liked !== existingState.hasLiked) {
-          resolvedLikesCount = Math.max(0, existingState.likesCount + (result.liked ? 1 : -1));
-        }
-
-        return {
-          ...currentState,
-          [workout.id]: {
-            hasLiked: result.liked,
-            likesCount: resolvedLikesCount,
-            isPending: false,
-          },
-        };
-      });
-    } catch (error) {
-      setOptimisticLikeState((currentState) => {
-        const nextState = { ...currentState };
-
-        if (previousState) {
-          nextState[workout.id] = {
-            ...previousState,
-            isPending: false,
-          };
-        } else {
-          delete nextState[workout.id];
-        }
-
-        return nextState;
-      });
-
-      showAlert(showToast, t('feed.likeUpdateError'), getErrorMessage(error), 'error');
-    }
-  }, [showToast, t]);
 
   const headerTitle = useMemo(() => {
     return (

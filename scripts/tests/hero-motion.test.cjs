@@ -1,10 +1,8 @@
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
 const { test } = require('node:test');
 const React = require('react');
 const { create, act } = require('react-test-renderer');
-const ts = require('typescript');
+const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -23,19 +21,11 @@ test('changing motion preference preserves the pinned hero root and cleans its a
     '@/lib/use-reduced-motion': { useReducedMotion: () => reduced },
     '@/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
   };
-  const source = fs.readFileSync('site/src/components/ui/cinematic-hero.tsx', 'utf8');
-  const compiled = ts.transpileModule(source, { compilerOptions: {
-    module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true,
-  } }).outputText;
-  const sourceModule = { exports: {} };
-  vm.runInNewContext(compiled, {
-    require: name => replacements[name] ?? require(name),
-    module: sourceModule,
-    exports: sourceModule.exports,
+  const load = createSourceLoader(replacements, {
     window: { innerWidth: 390, innerHeight: 844, addEventListener() {}, removeEventListener() {} },
     cancelAnimationFrame() {},
-  });
-  const Hero = sourceModule.exports.CinematicHero;
+  }, 'site');
+  const { CinematicHero: Hero } = load('site/src/components/ui/cinematic-hero.tsx');
   let tree;
   await act(async () => { tree = create(React.createElement(Hero)); });
   t.after(async () => { await act(async () => tree.unmount()); });

@@ -1,8 +1,8 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
 const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
 const owner = '00000000-0000-0000-0000-000000000001';
 const other = '00000000-0000-0000-0000-000000000002';
@@ -14,10 +14,10 @@ const exercises = [{ exercise_id: exercise, order: 1, rest_time: 90, notes: 'Con
 const set = { exercise_id: exercise, set_number: 1, weight: 30.25, reps: 8, rir: 2, set_type: 'normal', side: 'both' };
 
 test('atomic imports, repairs and templates retain data and identity', async t => {
-  const db = await PGlite.create(); t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth; create table auth.users(id uuid primary key); insert into auth.users values ('${owner}'),('${other}');
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id', true), '')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated, anon; grant execute on function auth.uid() to authenticated, anon;
     create table exercises (id uuid primary key default gen_random_uuid(), created_by uuid, name text, name_en text, name_pt text, is_custom boolean, muscle_group text, equipment text);
     create table workout_templates (id uuid primary key default gen_random_uuid(), user_id uuid, name text, notes text, created_at timestamptz default now()); create table template_exercises (id uuid primary key default gen_random_uuid(), template_id uuid references workout_templates(id), exercise_id uuid references exercises(id), order_index integer, rest_seconds integer);
@@ -39,13 +39,13 @@ test('atomic imports, repairs and templates retain data and identity', async t =
     grant select, insert, update on workouts to authenticated; grant select, insert on workout_exercises, sets to authenticated;
     alter default privileges in schema public grant all on tables to authenticated, anon;
   `);
-  await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261018140000_atomic_workout_creation.sql'), 'utf8'));
+  await db.exec(readMigration('20261018140000_atomic_workout_creation.sql'));
 
   const migration = path.resolve(__dirname, '../../supabase/migrations/20261026220000_atomic_import_templates.sql');
   assert.ok(fs.existsSync(migration), 'atomic import/template migration must exist');
   await db.exec(fs.readFileSync(migration, 'utf8'));
   await assert.doesNotReject(db.exec(fs.readFileSync(migration, 'utf8')), 'the migration must be safe to apply again');
-  await db.exec(fs.readFileSync(path.resolve(__dirname, '../../supabase/migrations/20261116111500_workout_template_ownership.sql'), 'utf8'));
+  await db.exec(readMigration('20261116111500_workout_template_ownership.sql'));
   await db.exec(`
     alter table workout_templates enable row level security; alter table template_exercises enable row level security;
     create policy template_owner on workout_templates for all to authenticated using (user_id = auth.uid()) with check (user_id = auth.uid());
@@ -229,8 +229,8 @@ test('atomic imports, repairs and templates retain data and identity', async t =
         select target=auth.uid()
       $$;
     `);
-    await db.exec(fs.readFileSync(path.resolve(__dirname,'../../supabase/migrations/20261117121500_exercise_private_read_views.sql'),'utf8'));
-    await db.exec(fs.readFileSync(path.resolve(__dirname,'../../supabase/migrations/20261117121600_restrict_exercise_private_columns.sql'),'utf8'));
+    await db.exec(readMigration('20261117121500_exercise_private_read_views.sql'));
+    await db.exec(readMigration('20261117121600_restrict_exercise_private_columns.sql'));
     await db.exec(`set role authenticated; set test.user_id='${owner}'`);
     const before=await rpc('import_workout_snapshot',[id]);
     const mapping=before.exercises.map(entry=>({exercise_id:entry.exercise_id,order:entry.order,rest_time:entry.rest_time}));

@@ -1,10 +1,8 @@
+const { createTestDatabase, testAuthUidSql, readMigration } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const fs = require('node:fs');
-const path = require('node:path');
-const { PGlite } = require('@electric-sql/pglite');
 
-const migration = fs.readFileSync(path.resolve(__dirname,'../../supabase/migrations/20261116111500_workout_template_ownership.sql'),'utf8');
+const migration = readMigration('20261116111500_workout_template_ownership.sql');
 const owner='00000000-0000-0000-0000-000000000001';
 const other='00000000-0000-0000-0000-000000000002';
 const ownTemplate='40000000-0000-0000-0000-000000000001';
@@ -12,12 +10,11 @@ const otherTemplate='40000000-0000-0000-0000-000000000002';
 const workout='50000000-0000-0000-0000-000000000001';
 
 async function fixture(t,apply=true){
-  const db=await PGlite.create();
-  t.after(()=>db.close());
+  const db = await createTestDatabase(t);
   await db.exec([
     'create role authenticated; create role anon; create schema auth;',
     'create table auth.users(id uuid primary key);',
-    "create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.user_id',true),'')::uuid$$;",
+    testAuthUidSql,
     'grant usage on schema auth to authenticated;',
     'create table public.workout_templates(id uuid primary key,user_id uuid not null references auth.users(id) on delete cascade,name text);',
     'create table public.workouts(id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id),name text,template_id uuid constraint workouts_template_id_fkey references public.workout_templates(id) on delete set null);',

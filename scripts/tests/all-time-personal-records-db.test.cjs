@@ -1,7 +1,7 @@
+const { createTestDatabase, testAuthUidSql } = require('./database-fixture.cjs');
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const fs = require('node:fs');
-const { PGlite } = require('@electric-sql/pglite');
 
 const migration = 'supabase/migrations/20261107145755_all_time_personal_records.sql';
 const owner = '00000000-0000-0000-0000-000000000001';
@@ -21,10 +21,10 @@ const baseline = `select coalesce(jsonb_agg(to_jsonb(e) order by e.id),'[]'::jso
 ) e`;
 
 async function setup(t) {
-  const db = await PGlite.create(); t.after(() => db.close());
+  const db = await createTestDatabase(t);
   await db.exec(`
     create role authenticated; create role anon; create schema auth;
-    create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('test.user_id',true),'')::uuid $$;
+    ${testAuthUidSql}
     grant usage on schema auth to authenticated;
     create table exercises(id uuid primary key,name text,name_en text,name_pt text,muscle_group text,muscle_en text,muscle_pt text,is_custom boolean default false,created_by uuid,listed boolean default true);
     create table workouts(id uuid primary key,user_id uuid,start_time timestamptz,end_time timestamptz);

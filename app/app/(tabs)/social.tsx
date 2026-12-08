@@ -16,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { BackButton } from '@/components/common/BackButton';
+import { useUserSearch } from '@/hooks/useUserSearch';
 import { useAppToast } from '@/context/ToastContext';
 import {
   acceptRequest,
@@ -24,7 +25,6 @@ import {
   getPendingRequests,
   rejectRequest,
   removeFriend,
-  searchUsers,
   sendFriendRequest,
   type FriendListItem,
   type LiveFriendWorkout,
@@ -77,23 +77,17 @@ export default function SocialScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
   const [removingFriendId, setRemovingFriendId] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const [searchResults, setSearchResults] = useState<SocialSearchResult[]>([]);
   const [pendingRequests, setPendingRequests] = useState<PendingFriendRequest[]>([]);
   const [friends, setFriends] = useState<FriendListItem[]>([]);
   const [liveFriendWorkouts, setLiveFriendWorkouts] = useState<LiveFriendWorkout[]>([]);
 
   const [isLoadingSocial, setIsLoadingSocial] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [isSearching, setIsSearching] = useState(false);
 
-  const [searchError, setSearchError] = useState<string | null>(null);
   const [socialError, setSocialError] = useState<string | null>(null);
 
   const [sendingUserId, setSendingUserId] = useState<string | null>(null);
   const [processingRequestId, setProcessingRequestId] = useState<string | null>(null);
-
-  const hasSearchQuery = useMemo(() => query.trim().length >= 2, [query]);
 
   const toErrorMessage = useCallback((error: unknown): string => {
     if (error instanceof Error) {
@@ -188,35 +182,8 @@ export default function SocialScreen() {
     void run();
   }, [loadSocialState]);
 
-  const runSearch = useCallback(async (value: string) => {
-    const normalizedValue = value.trim();
-
-    if (normalizedValue.length < 2) {
-      setSearchResults([]);
-      setSearchError(null);
-      return;
-    }
-
-    setIsSearching(true);
-    setSearchError(null);
-
-    try {
-      const results = await searchUsers(normalizedValue);
-      setSearchResults(results);
-    } catch (error) {
-      setSearchError(toErrorMessage(error));
-    } finally {
-      setIsSearching(false);
-    }
-  }, [toErrorMessage]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void runSearch(query);
-    }, 320);
-
-    return () => clearTimeout(timer);
-  }, [query, runSearch]);
+  const { query, setQuery, hasSearchQuery, results: searchResults, isLoading: isSearching, error: searchError, refresh: refreshSearch } =
+    useUserSearch({ delay: 320, formatError: toErrorMessage });
 
   const handleViewAllAthletes = useCallback(() => {
     router.push('/athletes' as any);
@@ -227,12 +194,10 @@ export default function SocialScreen() {
 
     await loadSocialState();
 
-    if (query.trim().length >= 2) {
-      await runSearch(query);
-    }
+    await refreshSearch();
 
     setIsRefreshing(false);
-  }, [loadSocialState, query, runSearch]);
+  }, [loadSocialState, refreshSearch]);
 
   const handleSendRequest = useCallback(
     async (userId: string) => {
@@ -240,7 +205,7 @@ export default function SocialScreen() {
 
       try {
         await sendFriendRequest(userId);
-        await Promise.all([loadSocialState(), runSearch(query)]);
+        await Promise.all([loadSocialState(), refreshSearch()]);
         showAlert(showToast, t('social.success.requestSentTitle'), t('social.success.requestSentDescription'));
       } catch (error) {
         showAlert(showToast, t('social.errors.sendRequest'), toErrorMessage(error), 'error');
@@ -248,7 +213,7 @@ export default function SocialScreen() {
         setSendingUserId(null);
       }
     },
-    [loadSocialState, query, runSearch, showToast, t, toErrorMessage]
+    [loadSocialState, refreshSearch, showToast, t, toErrorMessage]
   );
 
   const handleAccept = useCallback(
@@ -257,7 +222,7 @@ export default function SocialScreen() {
 
       try {
         await acceptRequest(requestId);
-        await Promise.all([loadSocialState(), runSearch(query)]);
+        await Promise.all([loadSocialState(), refreshSearch()]);
         showAlert(showToast, t('social.success.requestAcceptedTitle'), t('social.success.requestAcceptedDescription'));
       } catch (error) {
         showAlert(showToast, t('social.errors.acceptRequest'), toErrorMessage(error), 'error');
@@ -265,7 +230,7 @@ export default function SocialScreen() {
         setProcessingRequestId(null);
       }
     },
-    [loadSocialState, query, runSearch, showToast, t, toErrorMessage]
+    [loadSocialState, refreshSearch, showToast, t, toErrorMessage]
   );
 
   const handleReject = useCallback(
@@ -274,7 +239,7 @@ export default function SocialScreen() {
 
       try {
         await rejectRequest(requestId);
-        await Promise.all([loadSocialState(), runSearch(query)]);
+        await Promise.all([loadSocialState(), refreshSearch()]);
         showAlert(showToast, t('social.success.requestRejectedTitle'), t('social.success.requestRejectedDescription'));
       } catch (error) {
         showAlert(showToast, t('social.errors.rejectRequest'), toErrorMessage(error), 'error');
@@ -282,7 +247,7 @@ export default function SocialScreen() {
         setProcessingRequestId(null);
       }
     },
-    [loadSocialState, query, runSearch, showToast, t, toErrorMessage]
+    [loadSocialState, refreshSearch, showToast, t, toErrorMessage]
   );
 
   return (

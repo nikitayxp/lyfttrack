@@ -33,13 +33,14 @@ const COLOR_BY_TYPE = {
 
 type AuthFeedbackProps = {
   feedback: AuthFeedbackValue | null;
+  animated?: boolean;
 };
 
-export function AuthFeedback({ feedback }: AuthFeedbackProps) {
+export function AuthFeedback({ feedback, animated = true }: AuthFeedbackProps) {
   const shake = useSharedValue(0);
 
   useEffect(() => {
-    if (feedback?.type !== 'error') {
+    if (!animated || feedback?.type !== 'error') {
       return;
     }
 
@@ -51,7 +52,7 @@ export function AuthFeedback({ feedback }: AuthFeedbackProps) {
       withTiming(-4, { duration: 45 }),
       withTiming(0, { duration: 45 }),
     );
-  }, [feedback, shake]);
+  }, [animated, feedback, shake]);
 
   const shakeStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: shake.value }],
@@ -63,8 +64,8 @@ export function AuthFeedback({ feedback }: AuthFeedbackProps) {
 
   return (
     <Animated.View
-      entering={FadeInDown.duration(220)}
-      exiting={FadeOut.duration(140)}
+      entering={animated ? FadeInDown.duration(220) : undefined}
+      exiting={animated ? FadeOut.duration(140) : undefined}
       style={[
         styles.banner,
         feedback.type === 'error'
@@ -72,7 +73,8 @@ export function AuthFeedback({ feedback }: AuthFeedbackProps) {
           : feedback.type === 'success'
             ? styles.bannerSuccess
             : styles.bannerInfo,
-        shakeStyle,
+        animated ? styles.animated : styles.static,
+        animated && shakeStyle,
       ]}
       accessibilityRole="alert"
       accessibilityLiveRegion="assertive"
@@ -91,7 +93,12 @@ const styles = StyleSheet.create({
     borderRadius: Radius.sm,
     borderWidth: 1,
     columnGap: 8,
+  },
+  animated: {
     marginTop: 12,
+  },
+  static: {
+    marginBottom: 4,
   },
   bannerError: {
     backgroundColor: 'rgba(239,68,68,0.08)',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -13,6 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
+import { useUserSearch } from '@/hooks/useUserSearch';
 import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
@@ -20,7 +21,6 @@ import { BackButton } from '@/components/common/BackButton';
 import { useAppToast } from '@/context/ToastContext';
 import {
   getAllAthletes,
-  searchUsers,
   sendFriendRequest,
   type SocialSearchResult,
 } from '@/services/socialService';
@@ -61,15 +61,8 @@ export default function AthletesScreen() {
   const { t } = useTranslation();
   const bottomPadding = 28 + useBottomNavigationInset();
   const { showToast } = useAppToast();
-  const [query, setQuery] = useState('');
-  const [athletes, setAthletes] = useState<SocialSearchResult[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [sendingUserId, setSendingUserId] = useState<string | null>(null);
-  const searchRequestRef = useRef(0);
-
-  const hasSearchQuery = useMemo(() => query.trim().length >= 2, [query]);
 
   const toErrorMessage = useCallback((error: unknown): string => {
     if (error instanceof Error) {
@@ -86,57 +79,14 @@ export default function AthletesScreen() {
     return t('social.relations.add');
   }, [t]);
 
-  const loadAthletes = useCallback(async (queryValue: string) => {
-    const normalizedQuery = queryValue.trim();
-    const requestId = ++searchRequestRef.current;
-
-    setIsLoading(true);
-    setErrorMessage(null);
-
-    try {
-      const rows = normalizedQuery.length >= 2
-        ? await searchUsers(normalizedQuery)
-        : await getAllAthletes();
-
-      if (requestId !== searchRequestRef.current) {
-        return;
-      }
-
-      setAthletes(rows);
-    } catch (error) {
-      if (requestId !== searchRequestRef.current) {
-        return;
-      }
-
-      setAthletes([]);
-      setErrorMessage(toErrorMessage(error));
-    } finally {
-      if (requestId === searchRequestRef.current) {
-        setIsLoading(false);
-      }
-    }
-  }, [toErrorMessage]);
-
-  useEffect(() => {
-    const normalizedQuery = query.trim();
-
-    if (normalizedQuery.length < 2) {
-      void loadAthletes(normalizedQuery);
-      return;
-    }
-
-    const timer = setTimeout(() => {
-      void loadAthletes(normalizedQuery);
-    }, 280);
-
-    return () => clearTimeout(timer);
-  }, [loadAthletes, query]);
+  const { query, setQuery, hasSearchQuery, results: athletes, setResults: setAthletes, isLoading, error: errorMessage, refresh } =
+    useUserSearch({ delay: 280, loadDefault: getAllAthletes, formatError: toErrorMessage });
 
   const onRefresh = useCallback(async () => {
     setIsRefreshing(true);
-    await loadAthletes(query);
+    await refresh();
     setIsRefreshing(false);
-  }, [loadAthletes, query]);
+  }, [refresh]);
 
   const handleSendRequest = useCallback(async (userId: string) => {
     setSendingUserId(userId);
@@ -158,7 +108,7 @@ export default function AthletesScreen() {
     } finally {
       setSendingUserId(null);
     }
-  }, [showToast, t, toErrorMessage]);
+  }, [setAthletes, showToast, t, toErrorMessage]);
 
   return (
     <ScrollView
@@ -227,7 +177,7 @@ export default function AthletesScreen() {
               activeOpacity={ACTIVE_OPACITY}
               accessibilityRole="button"
               accessibilityLabel={t('common.retry')}
-              onPress={() => void loadAthletes(query)}
+              onPress={() => void refresh()}
             >
               <Text style={styles.userActionText}>{t('common.retry')}</Text>
             </TouchableOpacity>

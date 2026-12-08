@@ -68,3 +68,46 @@ test('loads exercise details by id with the deployed exercise columns', async ()
   const [result] = await setup().getExercisesByIds([exercise.id]);
   assert.deepEqual(result, exercise);
 });
+
+test('single and batch custom exercise writes share normalization but keep their write contracts', async () => {
+  const writes = [];
+  const invalidations = [];
+  let rejectWrite = false;
+  const supabase = {
+    from(table) {
+      assert.equal(table, 'exercises');
+      return { insert(row) {
+        writes.push(row);
+        const error = rejectWrite ? { message: 'offline' } : null;
+        return {
+          select() { return this; },
+          single: async () => ({ data: { id: 'database-id', ...row }, error }),
+          then(resolve) { return resolve({ error }); },
+        };
+      } };
+    },
+  };
+  const service = loadSource({
+    '@/services/supabase': { supabase },
+    '@/services/authUserService': { getAuthenticatedUserOrThrow: async () => ({ id: 'signed-in' }) },
+    '@/services/dataCache': { invalidateExerciseCatalogCache: account => invalidations.push(account) },
+    '@/utils/uuid': { generateId: () => 'client-id' },
+  })('app/src/services/exerciseCatalogService.ts');
+  const input = { name: '  Supino livre  ', muscleGroup: 'Peito', equipment: '' };
+  for (const [write, author] of [[value => service.createExercise(value), 'signed-in'], [value => service.createCustomExercisesForImport('import-owner', [value]), 'import-owner']]) {
+    await assert.rejects(() => write({ name: ' ' }), /Exercise name must have at least 2 characters/);
+    assert.equal(writes.length, invalidations.length);
+    const result = await write(input);
+    const row = writes.at(-1);
+    const { id, ...fields } = Array.isArray(row) ? row[0] : row;
+    assert.deepEqual(fields, { name: 'Supino livre', name_en: 'Supino livre', name_pt: 'Supino livre',
+      muscle_group: 'chest', muscle_en: 'Chest', muscle_pt: 'Peito', equipment: null, is_custom: true, created_by: author });
+    assert.equal(id, Array.isArray(row) ? 'client-id' : undefined);
+    assert.equal(Array.isArray(row) ? result[0] : result.id, Array.isArray(row) ? 'client-id' : 'database-id');
+    assert.equal(invalidations.at(-1), author);
+  }
+  rejectWrite = true;
+  await assert.rejects(() => service.createExercise(input), /Unable to create exercise: offline/);
+  await assert.rejects(() => service.createCustomExercisesForImport('import-owner', [input]), /Unable to create exercises: offline/);
+  assert.deepEqual(invalidations,['signed-in','import-owner']);
+});

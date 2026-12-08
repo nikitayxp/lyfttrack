@@ -95,15 +95,9 @@ test('record muscle metadata is available without another catalog query', async 
     const records = await stats.getAllTimePRs();
     assert.ok(records.every(record => record.muscleKey === 'chest'));
 });
-test('exercise progress and records count every owned set', async () => {
-    const { stats } = setup();
-    const points = await stats.getExerciseProgress('first');
-    assert.equal(points.reduce((n, p) => n + p.volumeTotal, 0), 20080);
-    assert.equal((await stats.getExercisePersonalRecords('first')).completedSetCount, 1004);
-});
 test('different workouts with identical timestamps each contribute their duration', async () => {
     const { stats } = setup();
-    const points = await stats.getExerciseProgress('first', 'duration');
+    const points = await stats.getWeeklyDashboardMetrics();
     assert.equal(points.reduce((n, p) => n + p.durationMinutes, 0), 660);
 });
 test('dashboard totals do not silently stop after 1000 sets', async () => {
@@ -177,11 +171,9 @@ test('empty accounts return empty charts and zero records', async () => {
     const { stats } = setup({ count: 0 });
     assert.equal((await stats.getTrackedExercises()).length, 0);
     assert.equal((await stats.getAllTimePRs()).length, 0);
-    assert.equal((await stats.getExerciseProgress('first')).length, 0);
     assert.equal((await stats.getExerciseWorkoutHistory('first')).length, 0);
     assert.equal((await stats.getWeeklyDashboardMetrics()).length, 0);
     assert.equal((await stats.getWeeklyVolumeByMuscle()).length, 0);
-    assert.equal((await stats.getExercisePersonalRecords('first')).completedSetCount, 0);
 });
 
 test('combined exercise statistics use one summary RPC without downloading historical sets', async () => {

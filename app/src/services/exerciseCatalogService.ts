@@ -355,25 +355,26 @@ export async function getExercisesByIds(exerciseIds: string[]): Promise<Exercise
     .in('id', normalizedIds), 'Unable to load exercises');
 }
 
-export async function createExercise(input: CreateExerciseInput): Promise<ExerciseCatalogItem> {
-  const user = await getAuthenticatedUserOrThrow();
-  const normalizedName = normalizeRequiredName(input.name, 'Exercise name');
-  const normalizedMuscleKey = normalizeMuscleKey(input.muscleGroup);
-  const normalizedEquipmentKey = normalizeEquipmentKey(input.equipment);
-
-  const muscleLabels = normalizedMuscleKey ? EXERCISE_MUSCLE_LABELS[normalizedMuscleKey] : null;
-
-  const insertRow: TablesInsert<'exercises'> = {
-    name: normalizedName,
-    name_en: normalizedName,
-    name_pt: normalizedName,
-    created_by: user.id,
+function buildCustomExerciseRow(userId: string, input: CreateExerciseInput): TablesInsert<'exercises'> {
+  const name = normalizeRequiredName(input.name, 'Exercise name');
+  const muscleKey = normalizeMuscleKey(input.muscleGroup);
+  const muscleLabels = muscleKey ? EXERCISE_MUSCLE_LABELS[muscleKey] : null;
+  return {
+    name,
+    name_en: name,
+    name_pt: name,
+    created_by: userId,
     is_custom: true,
-    muscle_group: normalizedMuscleKey ?? normalizeWriteText(input.muscleGroup, INPUT_LIMITS.nameMax),
+    muscle_group: muscleKey ?? normalizeWriteText(input.muscleGroup, INPUT_LIMITS.nameMax),
     muscle_en: muscleLabels?.en ?? null,
     muscle_pt: muscleLabels?.pt ?? null,
-    equipment: normalizedEquipmentKey ?? normalizeWriteText(input.equipment, INPUT_LIMITS.nameMax),
+    equipment: normalizeEquipmentKey(input.equipment) ?? normalizeWriteText(input.equipment, INPUT_LIMITS.nameMax),
   };
+}
+
+export async function createExercise(input: CreateExerciseInput): Promise<ExerciseCatalogItem> {
+  const user = await getAuthenticatedUserOrThrow();
+  const insertRow = buildCustomExerciseRow(user.id, input);
 
   const { data, error } = await supabase.from('exercises').insert(insertRow).select(EXERCISE_PUBLIC_COLUMNS).single();
 
@@ -393,25 +394,7 @@ export async function createCustomExercisesForImport(
     return [];
   }
 
-  const rows: TablesInsert<'exercises'>[] = inputs.map((input) => {
-    const normalizedName = normalizeRequiredName(input.name, 'Exercise name');
-    const normalizedMuscleKey = normalizeMuscleKey(input.muscleGroup);
-    const normalizedEquipmentKey = normalizeEquipmentKey(input.equipment);
-    const muscleLabels = normalizedMuscleKey ? EXERCISE_MUSCLE_LABELS[normalizedMuscleKey] : null;
-
-    return {
-      id: generateId(),
-      name: normalizedName,
-      name_en: normalizedName,
-      name_pt: normalizedName,
-      created_by: userId,
-      is_custom: true,
-      muscle_group: normalizedMuscleKey ?? normalizeWriteText(input.muscleGroup, INPUT_LIMITS.nameMax),
-      muscle_en: muscleLabels?.en ?? null,
-      muscle_pt: muscleLabels?.pt ?? null,
-      equipment: normalizedEquipmentKey ?? normalizeWriteText(input.equipment, INPUT_LIMITS.nameMax),
-    };
-  });
+  const rows = inputs.map(input => ({ ...buildCustomExerciseRow(userId, input), id: generateId() }));
 
   const { error } = await supabase.from('exercises').insert(rows);
 
@@ -420,5 +403,5 @@ export async function createCustomExercisesForImport(
   }
 
   invalidateExerciseCatalogCache(userId);
-  return rows.map((row) => row.id as string);
+  return rows.map(row => row.id);
 }

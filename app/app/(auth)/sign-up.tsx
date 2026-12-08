@@ -3,9 +3,6 @@ import { AntDesign, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -15,9 +12,8 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius, Spacing } from '@/constants/Styles';
-import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
+import { AuthFormFrame } from '@/components/auth/AuthFormFrame';
 import { AuthFeedback, type AuthFeedbackValue } from '@/components/auth/AuthFeedback';
-import { AuthLanguageToggle } from '@/components/auth/AuthLanguageToggle';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
 import { AppButton } from '@/components/ui/AppButton';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
@@ -53,7 +49,7 @@ export default function SignUpScreen() {
   });
   const [usernameChecking, setUsernameChecking] = useState(false);
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
-  
+
   // Coming back from verify can land on a freshly mounted screen — on a cold
   // start there is no previous screen holding the typed values. Restore them
   // so "back to sign up" never means "start the form again".
@@ -184,298 +180,213 @@ export default function SignUpScreen() {
   }
 
   return (
-    <AuthAmbientGlow>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.screen}>
-        <ScrollView
-          contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-          bounces={false}
-        >
-        <View style={styles.container}>
-          <View style={styles.header}>
-            <View style={styles.topRow}>
-              <View style={styles.logoRow}>
-                <Text style={styles.logoLyft}>Lyft</Text>
-                <Text style={styles.logoTrack}>Track</Text>
-              </View>
-              <AuthLanguageToggle />
-            </View>
-            <Text style={styles.title}>{t('auth.signUp.title')}</Text>
-            <Text style={styles.subtitle}>{t('auth.signUp.subtitle')}</Text>
-          </View>
+    <AuthFormFrame title={t('auth.signUp.title')} subtitle={t('auth.signUp.subtitle')}>
+      <Text style={styles.label}>{t('auth.signUp.displayNameLabel')}</Text>
+      <View style={styles.inputLine}>
+        <TextInput
+          accessibilityLabel={t('auth.signUp.displayNameLabel')}
+          value={displayName}
+          onChangeText={(value) => setDisplayName(value.slice(0, DISPLAY_NAME_MAX_LENGTH))}
+          placeholder={t('auth.signUp.displayNamePlaceholder')}
+          placeholderTextColor={palette.textMuted}
+          autoCapitalize="words"
+          autoCorrect={false}
+          style={styles.inputField}
+          maxLength={DISPLAY_NAME_MAX_LENGTH}
+        />
+      </View>
 
-          <View style={styles.formCard}>
-            <Text style={styles.label}>{t('auth.signUp.displayNameLabel')}</Text>
-            <View style={styles.inputLine}>
-              <TextInput
-                accessibilityLabel={t('auth.signUp.displayNameLabel')}
-                value={displayName}
-                onChangeText={(value) => setDisplayName(value.slice(0, DISPLAY_NAME_MAX_LENGTH))}
-                placeholder={t('auth.signUp.displayNamePlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                autoCapitalize="words"
-                autoCorrect={false}
-                style={styles.inputField}
-                maxLength={DISPLAY_NAME_MAX_LENGTH}
-              />
-            </View>
-
-            <Text style={styles.label}>{t('auth.signUp.usernameLabel')}</Text>
-            <View style={[styles.inputLine, usernameAvailable === false && styles.inputLineError]}>
-              <Text style={styles.usernamePrefix}>@</Text>
-              <TextInput
-                accessibilityLabel={t('auth.signUp.usernameLabel')}
-                value={username}
-                onChangeText={(value) => setUsername(sanitizeUsername(value).slice(0, USERNAME_MAX_LENGTH))}
-                placeholder={t('auth.signUp.usernamePlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={styles.inputField}
-                maxLength={USERNAME_MAX_LENGTH}
-              />
-              {/* Inside the field, not above it: the status has to read as
-                  belonging to this input and no other. */}
-              <View style={styles.usernameStatus} accessibilityLiveRegion="polite">
-                {usernameChecking ? (
-                  <ActivityIndicator size="small" color={palette.accent} style={styles.usernameSpinner} />
-                ) : usernameAvailable === true ? (
-                  <>
-                    <Ionicons name="checkmark-circle" size={15} color={palette.success} />
-                    <Text
-                      style={styles.usernameAvailableText}
-                      accessibilityLabel={t('auth.signUp.usernameAvailableStatus', { defaultValue: 'Username available' })}
-                    >
-                      {t('auth.signUp.usernameAvailable', { defaultValue: 'Available' })}
-                    </Text>
-                  </>
-                ) : usernameAvailable === false ? (
-                  <>
-                    <Ionicons name="close-circle" size={15} color={palette.error} />
-                    <Text
-                      style={styles.usernameTakenText}
-                      accessibilityLabel={t('auth.signUp.usernameTakenStatus', { defaultValue: 'Username already taken' })}
-                    >
-                      {t('auth.signUp.usernameTaken', { defaultValue: 'Taken' })}
-                    </Text>
-                  </>
-                ) : null}
-              </View>
-            </View>
-
-            <Text style={styles.label}>{t('auth.signUp.emailLabel')}</Text>
-            <View style={styles.inputLine}>
-              <TextInput
-                accessibilityLabel={t('auth.signUp.emailLabel')}
-                value={email}
-                onChangeText={setEmail}
-                placeholder={t('auth.signUp.emailPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={styles.inputField}
-              />
-            </View>
-
-            <Text style={styles.label}>{t('auth.signUp.passwordLabel')}</Text>
-            <View style={styles.inputLine}>
-              <TextInput
-                accessibilityLabel={t('auth.signUp.passwordLabel')}
-                value={password}
-                onChangeText={setPassword}
-                onFocus={() => setPasswordFocused(true)}
-                placeholder={t('auth.signUp.passwordPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                style={styles.inputField}
-              />
-              <TouchableOpacity
-                onPress={() => setShowPassword((current) => !current)}
-                style={styles.eyeButton}
-                disabled={isBusy}
-                accessibilityRole="button"
-                accessibilityLabel={showPassword ? t('accessibility.hidePassword', { defaultValue: 'Hide password' }) : t('accessibility.showPassword', { defaultValue: 'Show password' })}
+      <Text style={styles.label}>{t('auth.signUp.usernameLabel')}</Text>
+      <View style={[styles.inputLine, usernameAvailable === false && styles.inputLineError]}>
+        <Text style={styles.usernamePrefix}>@</Text>
+        <TextInput
+          accessibilityLabel={t('auth.signUp.usernameLabel')}
+          value={username}
+          onChangeText={(value) => setUsername(sanitizeUsername(value).slice(0, USERNAME_MAX_LENGTH))}
+          placeholder={t('auth.signUp.usernamePlaceholder')}
+          placeholderTextColor={palette.textMuted}
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={styles.inputField}
+          maxLength={USERNAME_MAX_LENGTH}
+        />
+        {/* Inside the field, not above it: the status has to read as
+            belonging to this input and no other. */}
+        <View style={styles.usernameStatus} accessibilityLiveRegion="polite">
+          {usernameChecking ? (
+            <ActivityIndicator size="small" color={palette.accent} style={styles.usernameSpinner} />
+          ) : usernameAvailable === true ? (
+            <>
+              <Ionicons name="checkmark-circle" size={15} color={palette.success} />
+              <Text
+                style={styles.usernameAvailableText}
+                accessibilityLabel={t('auth.signUp.usernameAvailableStatus', { defaultValue: 'Username available' })}
               >
-                <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={19} color={palette.icon} />
-              </TouchableOpacity>
-            </View>
-
-            {/* Only once there is something to judge: an empty form should not
-                open with a list of things you have already failed. */}
-            {passwordFocused || password.length > 0 ? (
-              <PasswordRequirements password={password} />
-            ) : null}
-
-            <Text style={styles.label}>{t('auth.signUp.confirmPasswordLabel')}</Text>
-            <View style={styles.inputLine}>
-              <TextInput
-                accessibilityLabel={t('auth.signUp.confirmPasswordLabel')}
-                value={confirmPassword}
-                onChangeText={setConfirmPassword}
-                placeholder={t('auth.signUp.passwordPlaceholder')}
-                placeholderTextColor={palette.textMuted}
-                secureTextEntry={!showPassword}
-                autoCapitalize="none"
-                style={styles.inputField}
-              />
-            </View>
-
-            {/* Terms of Service */}
-            <TouchableOpacity
-              style={styles.termsRow}
-              onPress={() => setTermsAccepted((prev) => !prev)}
-              activeOpacity={ACTIVE_OPACITY}
-              disabled={isBusy}
-              accessibilityRole="checkbox"
-              accessibilityState={{ checked: termsAccepted }}
-              accessibilityLabel={t('accessibility.acceptTerms', { defaultValue: 'Accept terms and conditions' })}
-            >
-              <View style={[styles.checkbox, termsAccepted && styles.checkboxChecked]}>
-                {termsAccepted && (
-                  <View style={styles.checkboxTick} />
-                )}
-              </View>
-              <Text style={styles.termsText}>
-                {t('auth.signUp.termsPrefix')}
-                <Text
-                  style={styles.termsLink}
-                  onPress={() => router.push('/legal/terms' as any)}
-                >
-                  {t('auth.signUp.termsOfService')}
-                </Text>
-                {t('auth.signUp.termsConjunction')}
-                <Text
-                  style={styles.termsLink}
-                  onPress={() => router.push('/legal/privacy' as any)}
-                >
-                  {t('auth.signUp.privacyPolicy')}
-                </Text>
+                {t('auth.signUp.usernameAvailable', { defaultValue: 'Available' })}
               </Text>
-            </TouchableOpacity>
-
-            {/* Next to the button that triggers it: the failure has to be
-                visible from where the user is looking when they submit. */}
-            <AuthFeedback feedback={feedback} />
-
-            <AppButton
-              label={t('auth.signUp.createAccountAction')}
-              onPress={() => void handleSignUp()}
-              disabled={isBusy || !termsAccepted}
-              loading={loading}
-              style={styles.submitButton}
-            />
-
-            <View style={styles.dividerRow}>
-              <View style={styles.dividerLine} />
-              <Text style={styles.dividerText}>{t('auth.signUp.dividerText')}</Text>
-              <View style={styles.dividerLine} />
-            </View>
-
-            <TouchableOpacity
-              style={styles.googleButton}
-              onPress={handleGooglePress}
-              disabled={isBusy}
-              accessibilityRole="button"
-              accessibilityLabel={t('auth.signUp.continueWithGoogle')}
-              accessibilityState={{ busy: googleLoading, disabled: isBusy }}
-            >
-              {googleLoading ? <ActivityIndicator size="small" color={palette.textPrimary} /> : <AntDesign name="google" size={16} color={palette.textPrimary} />}
-              <Text style={styles.googleButtonText}>{t('auth.signUp.continueWithGoogle')}</Text>
-            </TouchableOpacity>
-
-            <Text style={styles.googleLegalNote}>
-              {t('auth.googleLegal.prefix')}
-              <Text style={styles.googleLegalLink} onPress={() => router.push('/legal/terms' as any)}>
-                {t('auth.googleLegal.terms')}
+            </>
+          ) : usernameAvailable === false ? (
+            <>
+              <Ionicons name="close-circle" size={15} color={palette.error} />
+              <Text
+                style={styles.usernameTakenText}
+                accessibilityLabel={t('auth.signUp.usernameTakenStatus', { defaultValue: 'Username already taken' })}
+              >
+                {t('auth.signUp.usernameTaken', { defaultValue: 'Taken' })}
               </Text>
-              {t('auth.googleLegal.conjunction')}
-              <Text style={styles.googleLegalLink} onPress={() => router.push('/legal/privacy' as any)}>
-                {t('auth.googleLegal.privacy')}
-              </Text>
-              {t('auth.googleLegal.suffix')}
-            </Text>
-
-            <TouchableOpacity
-              style={styles.switchAction}
-              onPress={() => router.push('/(auth)/sign-in' as any)}
-              disabled={isBusy}
-              accessibilityRole="button"
-              accessibilityLabel={t('auth.signUp.signInPrompt')}
-            >
-              <Text style={styles.switchActionText}>{t('auth.signUp.signInPrompt')}</Text>
-            </TouchableOpacity>
-          </View>
+            </>
+          ) : null}
         </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </AuthAmbientGlow>
+      </View>
+
+      <Text style={styles.label}>{t('auth.signUp.emailLabel')}</Text>
+      <View style={styles.inputLine}>
+        <TextInput
+          accessibilityLabel={t('auth.signUp.emailLabel')}
+          value={email}
+          onChangeText={setEmail}
+          placeholder={t('auth.signUp.emailPlaceholder')}
+          placeholderTextColor={palette.textMuted}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          autoCorrect={false}
+          style={styles.inputField}
+        />
+      </View>
+
+      <Text style={styles.label}>{t('auth.signUp.passwordLabel')}</Text>
+      <View style={styles.inputLine}>
+        <TextInput
+          accessibilityLabel={t('auth.signUp.passwordLabel')}
+          value={password}
+          onChangeText={setPassword}
+          onFocus={() => setPasswordFocused(true)}
+          placeholder={t('auth.signUp.passwordPlaceholder')}
+          placeholderTextColor={palette.textMuted}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          style={styles.inputField}
+        />
+        <TouchableOpacity
+          onPress={() => setShowPassword((current) => !current)}
+          style={styles.eyeButton}
+          disabled={isBusy}
+          accessibilityRole="button"
+          accessibilityLabel={showPassword ? t('accessibility.hidePassword', { defaultValue: 'Hide password' }) : t('accessibility.showPassword', { defaultValue: 'Show password' })}
+        >
+          <Ionicons name={showPassword ? 'eye-off' : 'eye'} size={19} color={palette.icon} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Only once there is something to judge: an empty form should not
+          open with a list of things you have already failed. */}
+      {passwordFocused || password.length > 0 ? (
+        <PasswordRequirements password={password} />
+      ) : null}
+
+      <Text style={styles.label}>{t('auth.signUp.confirmPasswordLabel')}</Text>
+      <View style={styles.inputLine}>
+        <TextInput
+          accessibilityLabel={t('auth.signUp.confirmPasswordLabel')}
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          placeholder={t('auth.signUp.passwordPlaceholder')}
+          placeholderTextColor={palette.textMuted}
+          secureTextEntry={!showPassword}
+          autoCapitalize="none"
+          style={styles.inputField}
+        />
+      </View>
+
+      {/* Terms of Service */}
+      <TouchableOpacity
+        style={styles.termsRow}
+        onPress={() => setTermsAccepted((prev) => !prev)}
+        activeOpacity={ACTIVE_OPACITY}
+        disabled={isBusy}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: termsAccepted }}
+        accessibilityLabel={t('accessibility.acceptTerms', { defaultValue: 'Accept terms and conditions' })}
+      >
+        <View style={[styles.checkbox, termsAccepted && styles.checkboxChecked]}>
+          {termsAccepted && (
+            <View style={styles.checkboxTick} />
+          )}
+        </View>
+        <Text style={styles.termsText}>
+          {t('auth.signUp.termsPrefix')}
+          <Text
+            style={styles.termsLink}
+            onPress={() => router.push('/legal/terms' as any)}
+          >
+            {t('auth.signUp.termsOfService')}
+          </Text>
+          {t('auth.signUp.termsConjunction')}
+          <Text
+            style={styles.termsLink}
+            onPress={() => router.push('/legal/privacy' as any)}
+          >
+            {t('auth.signUp.privacyPolicy')}
+          </Text>
+        </Text>
+      </TouchableOpacity>
+
+      {/* Next to the button that triggers it: the failure has to be
+          visible from where the user is looking when they submit. */}
+      <AuthFeedback feedback={feedback} />
+
+      <AppButton
+        label={t('auth.signUp.createAccountAction')}
+        onPress={() => void handleSignUp()}
+        disabled={isBusy || !termsAccepted}
+        loading={loading}
+        style={styles.submitButton}
+      />
+
+      <View style={styles.dividerRow}>
+        <View style={styles.dividerLine} />
+        <Text style={styles.dividerText}>{t('auth.signUp.dividerText')}</Text>
+        <View style={styles.dividerLine} />
+      </View>
+
+      <TouchableOpacity
+        style={styles.googleButton}
+        onPress={handleGooglePress}
+        disabled={isBusy}
+        accessibilityRole="button"
+        accessibilityLabel={t('auth.signUp.continueWithGoogle')}
+        accessibilityState={{ busy: googleLoading, disabled: isBusy }}
+      >
+        {googleLoading ? <ActivityIndicator size="small" color={palette.textPrimary} /> : <AntDesign name="google" size={16} color={palette.textPrimary} />}
+        <Text style={styles.googleButtonText}>{t('auth.signUp.continueWithGoogle')}</Text>
+      </TouchableOpacity>
+
+      <Text style={styles.googleLegalNote}>
+        {t('auth.googleLegal.prefix')}
+        <Text style={styles.googleLegalLink} onPress={() => router.push('/legal/terms' as any)}>
+          {t('auth.googleLegal.terms')}
+        </Text>
+        {t('auth.googleLegal.conjunction')}
+        <Text style={styles.googleLegalLink} onPress={() => router.push('/legal/privacy' as any)}>
+          {t('auth.googleLegal.privacy')}
+        </Text>
+        {t('auth.googleLegal.suffix')}
+      </Text>
+
+      <TouchableOpacity
+        style={styles.switchAction}
+        onPress={() => router.push('/(auth)/sign-in' as any)}
+        disabled={isBusy}
+        accessibilityRole="button"
+        accessibilityLabel={t('auth.signUp.signInPrompt')}
+      >
+        <Text style={styles.switchActionText}>{t('auth.signUp.signInPrompt')}</Text>
+      </TouchableOpacity>
+    </AuthFormFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  scrollContent: {
-    flexGrow: 1,
-    justifyContent: 'center',
-  },
-  container: {
-    paddingHorizontal: Spacing.xxl,
-    paddingVertical: Spacing.xl,
-    rowGap: Spacing.xl,
-  },
-  header: {
-    rowGap: Spacing.xs,
-  },
-  topRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    columnGap: Spacing.md,
-  },
-  logoRow: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-  },
-  logoLyft: {
-    color: palette.textPrimary,
-    fontSize: 32,
-    fontWeight: '900',
-    letterSpacing: -1,
-  },
-  logoTrack: {
-    color: palette.accent,
-    fontSize: 32,
-    fontWeight: '900',
-    letterSpacing: -1,
-  },
-  title: {
-    color: palette.textPrimary,
-    fontSize: 30,
-    lineHeight: 34,
-    fontWeight: '900',
-    letterSpacing: -0.6,
-  },
-  subtitle: {
-    color: palette.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-    fontWeight: '600',
-  },
-  formCard: {
-    backgroundColor: 'rgba(17, 17, 17, 0.64)',
-    borderWidth: 1,
-    borderColor: palette.border,
-    borderRadius: Radius.button,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.lg,
-    paddingBottom: Spacing.xl,
-    rowGap: Spacing.sm,
-  },
   label: {
     color: palette.textMuted,
     fontSize: 11,

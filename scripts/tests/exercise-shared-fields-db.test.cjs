@@ -77,8 +77,7 @@ test('shared exercise readers retain training data while restricting private fie
   await asUser(viewer);
   assert.equal((await rows(`select description from exercises where id='${id(2)}'`))[0].description, 'Private setup', 'fixture reproduces the original full-row exposure');
   await db.exec('reset role');
-  const preparation = fs.readFileSync(path.resolve(__dirname, '../../supabase/rollouts/exercise_read_views.sql'), 'utf8');
-  assert.equal(preparation, sql('20261117121500_exercise_private_read_views.sql'), 'the pre-deployment script and recorded additive migration must stay identical');
+  const preparation = sql('20261117121500_exercise_private_read_views.sql');
   await db.exec(preparation);
   await db.exec(preparation);
 
@@ -95,7 +94,7 @@ test('shared exercise readers retain training data while restricting private fie
     assert.equal((await rows(`select description from exercises where id='${id(2)}'`))[0].description, 'Private setup');
   });
   await db.exec('reset role');
-  await db.exec(sql('20261117121500_exercise_private_read_views.sql'));
+  await db.exec(preparation);
   await db.exec(sql('20261117121600_restrict_exercise_private_columns.sql'));
 
   await t.test('owners retain descriptions, aliases, historical notes and the repair snapshot', async () => {

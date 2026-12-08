@@ -39,6 +39,9 @@ for (const [screen, section] of [['sign-in', 'signIn'], ['sign-up', 'signUp']]) 
     await act(async () => { tree = create(React.createElement(Screen)); });
     t.after(async () => { await act(async () => tree.unmount()); });
     const button = () => tree.root.findAllByType('TouchableOpacity').find(node => /continueWithGoogle/.test(node.props.accessibilityLabel || ''));
+    assert.equal(tree.root.findByType('KeyboardAvoidingView').props.behavior, 'padding');
+    assert.equal(tree.root.findByType('ScrollView').props.keyboardShouldPersistTaps, 'handled');
+    assert.ok(tree.root.findAllByType('Text').some(node => node.props.children === 'auth.' + section + '.title'));
     await act(async () => { void button().props.onPress(); void button().props.onPress(); });
     assert.deepEqual(events, ['terms']);
     assert.equal(button().props.disabled, true);

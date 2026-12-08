@@ -171,7 +171,8 @@ test the migrations separately in staging before an authorized production rollou
   retried without selecting the image again.
 - I split the profile privacy rollout into additive views, compatible clients,
   then permission revocation. `supabase/rollouts/profile_read_views.sql` only
-  prepares `profile_cards` and `profile_private_details`; it does not revoke
+  prepares `profile_cards` and `profile_private_details`. Its view definitions
+  and view grants match `20261027092100_private_profile_cards.sql`. It does not revoke
   table access, modify profile data or mark migrations as applied. It requires
   a separately authorized execution in each target environment.
 - I validate the additive views in staging before deploying this client. The
@@ -228,7 +229,8 @@ test the migrations separately in staging before an authorized production rollou
 
 ## Custom exercise fields: prepare, deploy, restrict
 
-I apply the separately approved, idempotent `supabase/rollouts/exercise_read_views.sql`
+I apply the separately approved, idempotent
+`supabase/migrations/20261117121500_exercise_private_read_views.sql` by itself
 before publishing the compatible client. It adds the two authenticated read views,
 two guarded readers and compatible owner-only import snapshot/remap definitions.
 It preserves base-table access, existing policies and all exercise/history data,
@@ -242,8 +244,8 @@ copies into a workout/model, and the owner's import repair. Old clients that rea
 the full base row need updating before the final permission change.
 
 Only after the compatible production deployment is verified do I authorize the
-migration cutover. `20261117121500_exercise_private_read_views.sql` records the
-same additive SQL and may safely run again. The following
+migration cutover. The same additive file runs again when it is recorded in
+the migration ledger. The following
 `20261117121600_restrict_exercise_private_columns.sql` removes client SELECT on
 `exercises.description`, `exercises.aliases` and `workout_exercises.notes`, while
 keeping safe base columns, existing writes and RLS. Shared custom block notes can

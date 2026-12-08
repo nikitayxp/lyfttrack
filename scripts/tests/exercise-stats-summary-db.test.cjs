@@ -61,50 +61,31 @@ async function setup(t) {
       const result = await db.query('select public.exercise_stats_summary($1::uuid) value', [args.p_exercise_id]);
       return { data: result.rows[0].value, error: null };
     },
-    from(table) {
-      assert.equal(table, 'sets');
-      const predicates = [];
-      let after = '', limit = 1000;
-      const query = {
-        select() { return query; },
-        eq(key, value) { predicates.push(row => (key === 'exercise_id' ? row.exercise_id : row.workouts.user_id) === value); return query; },
-        not() { predicates.push(row => row.workouts.end_time !== null); return query; },
-        gt(_key, cursor) { after = cursor; return query; },
-        gte(_key, value) { predicates.push(row => row.workouts.start_time >= value); return query; },
-        order() { return query; },
-        range(start, end) { limit = end - start + 1; return query; },
-        async then(resolve, reject) {
-          try {
-            calls.push({ table });
-            const result = await db.query(`select s.id,s.exercise_id,s.weight::float8,s.reps,s.rir,s.set_type,
-              json_build_object('id',w.id,'user_id',w.user_id,'start_time',to_char(w.start_time at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),'end_time',case when w.end_time is null then null else to_char(w.end_time at time zone 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') end) as workouts
-              from sets s join workouts w on w.id=s.workout_id order by s.id`);
-            return resolve({ data: result.rows.filter(row => row.id > after && predicates.every(predicate => predicate(row))).slice(0, limit), error: null });
-          } catch (error) { return reject(error); }
-        },
-      };
-      return query;
-    },
+    from() { throw Error('Exercise statistics must not download raw sets'); },
   };
   const service = loadSource({
     '@/services/supabase': { supabase },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: currentUser }) },
-    '@/services/workoutSession.types': { normalizeSetType: type => type?.trim().toLowerCase() === 'warmup' ? 'warmup' : 'normal' },
   })('app/src/services/statsService.ts');
   return { db, calls, service, async switchUser(id) { currentUser = id; await db.exec(`set test.user_id='${id}'`); } };
 }
 
-test('exercise statistics RPC preserves legacy arithmetic and only returns daily aggregates beyond 1000 sets', async t => {
+test('exercise statistics return the expected metrics and date labels for more than 1000 sets', async t => {
   const { service, calls, db } = await setup(t);
-  const records = await service.getExercisePersonalRecords(exercise);
-  assert.equal(records.completedSetCount, 1263);
-  for (const metric of ['volume', 'reps', 'duration', 'weight', 'e1rm']) {
-    for (const locale of ['pt', 'en']) {
-      const expected = await service.getExerciseProgress(exercise, metric, locale);
+  const points = [
+    { date: '2026-10-01', volumeTotal: 2257, repsTotal: 3777, durationMinutes: 1, estimated1RMMax: 60, maxWeight: 50, maxWeightReps: 5 },
+    { date: '2026-10-02', volumeTotal: 1511, repsTotal: 35, durationMinutes: 2, estimated1RMMax: 51.1, maxWeight: 100, maxWeightReps: 0 },
+    { date: '2026-10-05', volumeTotal: 13, repsTotal: 5, durationMinutes: 0, estimated1RMMax: 3.1, maxWeight: 2.5, maxWeightReps: 5 },
+  ];
+  const labels = { pt: ['01/10/26', '02/10/26', '05/10/26'], en: ['Oct 1, 26', 'Oct 2, 26', 'Oct 5, 26'] };
+  const metrics = { volume: 'volumeTotal', reps: 'repsTotal', duration: 'durationMinutes', weight: 'maxWeight', e1rm: 'estimated1RMMax' };
+  const records = { heaviestWeight: 350.1, bestEstimated1RM: 431.7, bestDayVolume: 2257, completedSetCount: 1263 };
+  for (const [metric, field] of Object.entries(metrics)) {
+    for (const [locale, localizedLabels] of Object.entries(labels)) {
       calls.length = 0;
       const result = await service.getExerciseStats(exercise, metric, locale);
-      assert.deepEqual(plain(result.progress), plain(expected));
-      assert.deepEqual(plain(result.records), plain(records));
+      assert.deepEqual(plain(result.progress), points.map((point, index) => ({ ...point, label: localizedLabels[index], value: point[field] })));
+      assert.deepEqual(plain(result.records), records);
       assert.deepEqual(plain(calls), [{ rpc: 'exercise_stats_summary', args: { p_exercise_id: exercise } }]);
     }
   }
@@ -145,7 +126,6 @@ test('exercise summary failures reject without downloading raw sets or treating 
   const service = loadSource({
     '@/services/supabase': { supabase: { rpc: async () => ({ data: null, error: { message: 'Offline summary' } }), from() { rawReads++; throw new Error('Unexpected raw-set read'); } } },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: owner }) },
-    '@/services/workoutSession.types': { normalizeSetType: value => value },
   })('app/src/services/statsService.ts');
   await assert.rejects(service.getExerciseStats(exercise), /Offline summary/);
   await assert.rejects(service.getExerciseStats('   '), /Exercise id is required/);

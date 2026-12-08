@@ -43,7 +43,7 @@ async function findNewPersonalRecordExerciseIds(
 }
 
 export async function finishWorkout(input: FinishWorkoutInput): Promise<FinishWorkoutResult> {
-  const endTime = new Date().toISOString();
+  const endTime = input.endTime ?? new Date().toISOString();
   const completedSetDrafts = toCompletedSetDrafts(input.setDrafts);
 
   if (completedSetDrafts.length === 0) {

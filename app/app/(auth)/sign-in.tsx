@@ -17,7 +17,8 @@ import { AuthFeedback } from '@/components/auth/AuthFeedback';
 import { AuthFormFrame } from '@/components/auth/AuthFormFrame';
 import { AppButton } from '@/components/ui/AppButton';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
-import { getPasswordResetRedirectTo, signInWithPassword, supabase } from '@/services/supabase';
+import { getPasswordResetRedirectTo } from '@/services/authRedirects';
+import { signInWithPassword, supabase } from '@/services/supabase';
 
 const palette = Colors.dark;
 

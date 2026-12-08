@@ -16,7 +16,8 @@ import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
 import { AppButton } from '@/components/ui/AppButton';
 import { useAppToast } from '@/context/ToastContext';
 import { useEmailCodeVerification } from '@/hooks/useEmailCodeVerification';
-import { getPasswordResetRedirectTo, supabase, updateRecoveredPassword } from '@/services/supabase';
+import { getPasswordResetRedirectTo } from '@/services/authRedirects';
+import { supabase, updateRecoveredPassword } from '@/services/supabase';
 import { authReturnParamsKey, clearedAuthReturnParams, completePasswordRecoveryReturn, readAuthReturnUrl } from '@/services/oauthReturn';
 import { goBack } from '@/utils/navigation';
 import {

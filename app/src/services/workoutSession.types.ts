@@ -68,6 +68,7 @@ export type FinishWorkoutInput = {
   notesByExerciseId?: Record<string, string | null | undefined>;
   startTime: string;
   sessionStartTime?: string;
+  endTime?: string;
   setDrafts: WorkoutSetProgressDraft[];
 };
 

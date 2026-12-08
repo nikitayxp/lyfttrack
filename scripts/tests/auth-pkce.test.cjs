@@ -62,7 +62,7 @@ async function setup(t, platform = 'web', nativeBridge) {
   const source = load('app/src/services/supabase.ts');
   await client.auth.getSession();
   t.after(() => client.auth.stopAutoRefresh());
-  return { ...source, storage, requests };
+  return { ...source, ...load('app/src/services/authRedirects.ts'), storage, requests };
 }
 
 for (const platform of ['web', 'ios', 'android']) {

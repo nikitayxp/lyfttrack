@@ -49,6 +49,29 @@ test('import sends complete stable batch to one atomic RPC',async()=>{
   assert.equal(set.side,'both');
 });
 
+test('import merges equivalent PT and EN titles into the same first-seen block', async () => {
+  const { imports, calls, parsed } = setup();
+  const first = parsed.workouts[0].exercises[0];
+  first.notes = 'First block note';
+  parsed.workouts[0].exercises.push({ ...first, title: 'Supino', notes: 'Later note',
+    sets: [{ ...first.sets[0], weightKg: 26 }] });
+  const result = await imports.runImport({
+    ownerUserId: 'owner', source: 'hevy', parse: parsed,
+    matches: [
+      { title: 'Bench', exerciseId: 'exercise', matchedName: 'Bench', kind: 'exact' },
+      { title: 'Supino', exerciseId: 'exercise', matchedName: 'Bench', kind: 'alias' },
+    ],
+    duplicateStartTimes: [], repairChanges: [],
+  });
+  assert.equal(result.importedWorkouts, 1);
+  const [workout] = calls[0].args.p_batch;
+  assert.equal(workout.exercises.length, 1);
+  assert.equal(workout.exercises[0].notes, 'First block note');
+  assert.deepEqual(Array.from(workout.sets, set => [set.exercise_id, set.set_number, set.weight]), [
+    ['exercise', 1, 20], ['exercise', 2, 26],
+  ]);
+});
+
 test('invalid import responses retain the batch identity until a valid receipt', async () => {
   storageRows.clear();
   const first = setup({ rpc: name => name === 'import_workouts_atomic'

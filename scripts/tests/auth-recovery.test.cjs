@@ -36,7 +36,8 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
     '@/services/authService': { markTermsAcceptedForOAuth: async () => {}, startGoogleOAuth: async () => { throw new Error('oauth-insecure-context'); } },
     '@/services/profileService': { checkUsernameAvailability: async () => true },
     '@/services/signUpDraft': { loadSignUpDraft: async () => null, saveSignUpDraft: async () => {} },
-    '@/services/supabase': { getPasswordResetRedirectTo: () => 'https://app.example.test/reset-password', updateRecoveredPassword: async (verifiedSession, password) => { updates.push({ userId: verifiedSession.user.id, password }); }, supabase: { auth: {
+    '@/services/authRedirects': { getPasswordResetRedirectTo: () => 'https://app.example.test/reset-password' },
+    '@/services/supabase': { updateRecoveredPassword: async (verifiedSession, password) => { updates.push({ userId: verifiedSession.user.id, password }); }, supabase: { auth: {
       resetPasswordForEmail: async (...args) => { recoveryRequests.push(args); return recoveryRequest(...args); },
       verifyOtp: async value => { verifications.push(value); if (verifyCode) return verifyCode(value); if (!verificationError) session = { user: { id: 'test-user' } }; return { data: { session }, error: verificationError }; },
       exchangeCodeForSession: async code => { exchanges.push(code); if (!verificationError) session = { user: { id: 'test-user' } }; return { data: { session, user: session?.user }, error: verificationError }; },

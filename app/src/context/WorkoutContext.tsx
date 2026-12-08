@@ -23,6 +23,8 @@ import {
 import { useWorkoutDraft } from '@/hooks/useWorkoutDraft';
 import type { WorkoutDraft } from '@/services/offlineSyncService';
 import { getPreviousExercisePerformance } from '@/services/exerciseReferences';
+import { getWorkoutElapsedSeconds, getWorkoutSaveTimes, restoreWorkoutClock, startWorkoutClock, toggleWorkoutClock } from '@/utils/workoutClock';
+import type { WorkoutClock } from '@/utils/workoutClock';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 type ExerciseStopwatchEntry = {
@@ -60,16 +62,14 @@ type WorkoutContextValue = {
   /** True once a persisted draft has been restored into this session. */
   didRestoreDraft: boolean;
   clearDraft: () => Promise<void>;
-  workoutStartedAtMs: number | null;
-  workoutSessionStartedAtMs: number | null;
-  pausedElapsedSeconds: number | null;
+  clock: WorkoutClock | null;
+  getWorkoutSaveTimes: () => ReturnType<typeof getWorkoutSaveTimes>;
   isTimerPaused: boolean;
   toggleTimerPause: () => void;
   restDeadlineMs: number | null;
   restPresetSeconds: number;
   startRest: (seconds: number) => void;
   skipRest: () => void;
-  ensureWorkoutStarted: () => number;
   resetWorkoutSession: () => void;
   safeDeactivateKeepAwake: () => void;
   getExerciseRestSecondsByExerciseId: () => Record<string, number>;
@@ -92,10 +92,8 @@ export function WorkoutProvider({ children, currentUserId }: WorkoutProviderProp
 function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProps) {
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [workoutName, setWorkoutName] = useState<string | null>(null);
-  const [workoutStartedAtMs, setWorkoutStartedAtMs] = useState<number | null>(null);
-  const [workoutSessionStartedAtMs, setWorkoutSessionStartedAtMs] = useState<number | null>(null);
-  const [isTimerPaused, setIsTimerPaused] = useState(false);
-  const [pausedElapsedSeconds, setPausedElapsedSeconds] = useState<number | null>(null);
+  const [clock, setClock] = useState<WorkoutClock | null>(null);
+  const isTimerPaused = clock !== null && clock.pausedAtMs !== null;
   const [restDeadlineMs, setRestDeadlineMs] = useState<number | null>(null);
   const [lastRestDuration, setLastRestDuration] = useState<number | null>(null);
   const [exerciseStopwatchById, setExerciseStopwatchById] = useState<Record<string, ExerciseStopwatchEntry>>({});
@@ -134,11 +132,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   } = useActiveWorkoutState({ onSetCompleted: startRest });
 
   const restoreDraft = useCallback((draft: WorkoutDraft, exercises: ActiveExercise[]) => {
-    const parsedStart = Date.parse(draft.startTime);
-    const parsedSession = Date.parse(draft.sessionStartTime ?? draft.startTime);
-    const startedAt = Number.isFinite(parsedStart) ? parsedStart : Date.now();
-    setWorkoutStartedAtMs(startedAt);
-    setWorkoutSessionStartedAtMs(Number.isFinite(parsedSession) ? parsedSession : startedAt);
+    setClock(restoreWorkoutClock(draft, Date.now()));
     setActiveTemplateId(draft.templateId ?? null);
     const restoredName = draft.workoutName?.trim();
     if (restoredName) {
@@ -149,8 +143,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
 
   const { isDraftRecoveryPending, didRestoreDraft, clearDraft: clearPersistedDraft, resetDraftRecovery } = useWorkoutDraft({
     userId: currentUserId,
-    startedAtMs: workoutStartedAtMs,
-    sessionStartedAtMs: workoutSessionStartedAtMs,
+    clock,
     templateId: activeTemplateId,
     workoutName,
     exercises: activeExercises,
@@ -163,22 +156,18 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   const restPresetSeconds = prescribedRest > 0 ? prescribedRest : DEFAULT_REST_SECONDS;
 
   const ensureWorkoutStarted = useCallback(() => {
-    if (workoutStartedAtMs !== null) {
-      return workoutStartedAtMs;
-    }
-
     const now = Date.now();
-    setWorkoutStartedAtMs(now);
-    setWorkoutSessionStartedAtMs(now);
-    return now;
-  }, [workoutStartedAtMs]);
+    setClock(current => current ?? startWorkoutClock(now));
+  }, []);
+
+  const getSaveTimes = useCallback(() => {
+    const now = Date.now();
+    return getWorkoutSaveTimes(clock ?? startWorkoutClock(now), now);
+  }, [clock]);
 
   const resetWorkoutSession = useCallback(() => {
     historyGenerationRef.current += 1;
-    setWorkoutStartedAtMs(null);
-    setWorkoutSessionStartedAtMs(null);
-    setIsTimerPaused(false);
-    setPausedElapsedSeconds(null);
+    setClock(null);
     setRestDeadlineMs(null);
     setLastRestDuration(null);
     setActiveTemplateId(null);
@@ -189,31 +178,17 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   }, [resetDraftRecovery]);
 
   useEffect(() => {
-    if (!hasActiveWorkout && workoutStartedAtMs !== null) {
+    if (!hasActiveWorkout && clock) {
       resetWorkoutSession();
-      return;
+    } else if (hasActiveWorkout && !clock) {
+      setClock(startWorkoutClock(Date.now()));
     }
-
-    if (hasActiveWorkout && workoutStartedAtMs === null) {
-      const now = Date.now();
-      setWorkoutStartedAtMs(now);
-      setWorkoutSessionStartedAtMs(now);
-    }
-  }, [hasActiveWorkout, resetWorkoutSession, workoutStartedAtMs]);
+  }, [clock, hasActiveWorkout, resetWorkoutSession]);
 
   const toggleTimerPause = useCallback(() => {
-    if (isTimerPaused) {
-      if (pausedElapsedSeconds !== null) {
-        setWorkoutStartedAtMs(Date.now() - pausedElapsedSeconds * 1000);
-      }
-      setPausedElapsedSeconds(null);
-      setIsTimerPaused(false);
-      return;
-    }
-    const elapsed = workoutStartedAtMs === null ? 0 : Math.max(0, Math.floor((Date.now() - workoutStartedAtMs) / 1000));
-    setPausedElapsedSeconds(elapsed);
-    setIsTimerPaused(true);
-  }, [isTimerPaused, pausedElapsedSeconds, workoutStartedAtMs]);
+    const now = Date.now();
+    setClock(current => current ? toggleWorkoutClock(current, now) : current);
+  }, []);
 
   const activateKeepAwakeSafely = useCallback(() => {
     if (Platform.OS === 'web') {
@@ -469,16 +444,14 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     isDraftRecoveryPending,
     didRestoreDraft,
     clearDraft,
-    workoutStartedAtMs,
-    workoutSessionStartedAtMs,
-    pausedElapsedSeconds,
+    clock,
+    getWorkoutSaveTimes: getSaveTimes,
     isTimerPaused,
     toggleTimerPause,
     restDeadlineMs,
     restPresetSeconds,
     startRest,
     skipRest,
-    ensureWorkoutStarted,
     resetWorkoutSession,
     safeDeactivateKeepAwake,
     getExerciseRestSecondsByExerciseId,
@@ -494,8 +467,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     clearDraft,
     clearWorkout,
     currentUserId,
-    pausedElapsedSeconds,
-    ensureWorkoutStarted,
+    getSaveTimes,
     getExerciseRestSecondsByExerciseId,
     handleSetCompletionToggle,
     hasActiveWorkout,
@@ -521,8 +493,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     updateExerciseNotes,
     isTimerPaused,
     toggleTimerPause,
-    workoutStartedAtMs,
-    workoutSessionStartedAtMs,
+    clock,
   ]);
 
   return <WorkoutContext.Provider value={contextValue}>{children}</WorkoutContext.Provider>;
@@ -539,17 +510,17 @@ export function useWorkoutContext() {
 }
 
 export function useWorkoutElapsedSeconds() {
-  const { workoutStartedAtMs, isTimerPaused, pausedElapsedSeconds } = useWorkoutContext();
+  const { clock, isTimerPaused } = useWorkoutContext();
   const [elapsed, setElapsed] = useState(0);
 
   useEffect(() => {
-    if (workoutStartedAtMs === null || isTimerPaused) return;
-    const update = () => setElapsed(Math.max(0, Math.floor((Date.now() - workoutStartedAtMs) / 1000)));
+    if (!clock || isTimerPaused) return;
+    const update = () => setElapsed(getWorkoutElapsedSeconds(clock, Date.now()));
     update();
     const interval = setInterval(update, 1000);
     return () => clearInterval(interval);
-  }, [isTimerPaused, workoutStartedAtMs]);
+  }, [clock, isTimerPaused]);
 
-  if (workoutStartedAtMs === null) return 0;
-  return isTimerPaused ? pausedElapsedSeconds ?? 0 : elapsed;
+  if (!clock) return 0;
+  return clock.pausedAtMs === null ? elapsed : getWorkoutElapsedSeconds(clock, clock.pausedAtMs);
 }

@@ -42,6 +42,7 @@ export type WorkoutDraft = {
   workoutName?: string;
   startTime: string;
   sessionStartTime?: string;
+  pausedAt?: string;
   templateId: string | null;
   exercises: DraftExercise[];
   savedAt: string; // ISO string
@@ -72,7 +73,7 @@ function parseDraft(raw: string | null, userId: string): WorkoutDraft | null {
 
   try {
     const draft = JSON.parse(raw) as Partial<WorkoutDraft>;
-    const optionalStrings = [draft.workoutName, draft.sessionStartTime, draft.savedAt];
+    const optionalStrings = [draft.workoutName, draft.sessionStartTime, draft.pausedAt, draft.savedAt];
     if (draft.schemaVersion !== SCHEMA_VERSION || draft.userId !== userId
       || !draft.draftId || typeof draft.startTime !== 'string'
       || optionalStrings.some(value => value !== undefined && value !== null && typeof value !== 'string')

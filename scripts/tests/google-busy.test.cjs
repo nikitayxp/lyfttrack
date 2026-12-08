@@ -32,6 +32,7 @@ for (const [screen, section] of [['sign-in', 'signIn'], ['sign-up', 'signUp']]) 
       },
       '@/services/profileService': { checkUsernameAvailability: async () => true },
       '@/services/signUpDraft': { loadSignUpDraft: async () => null },
+      '@/services/authRedirects': { getPasswordResetRedirectTo: () => 'https://app.example.test/reset-password' },
       '@/services/supabase': { supabase: { auth: {} } },
     });
     const Screen = load(`app/app/(auth)/${screen}.tsx`).default;

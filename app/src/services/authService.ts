@@ -1,7 +1,8 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { beginOAuthSignIn, getGoogleOAuthRedirectTo, supabase } from '@/services/supabase';
+import { getGoogleOAuthRedirectTo } from '@/services/authRedirects';
+import { beginOAuthSignIn, supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 import { completeGoogleOAuthReturn } from '@/services/oauthReturn';
 

@@ -161,10 +161,10 @@ test('changing accounts clears live data and preserves the previous account draf
 test('token refresh for the same account retains the active session', async t => {
   const app = await setup(t);
   await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
-  const startedAt = app.current.workoutStartedAtMs;
+  const startedAt = app.current.clock.startedAtMs;
   await app.changeUser('A');
   assert.equal(app.current.activeExercises[0]?.exercise.id, 'A');
-  assert.equal(app.current.workoutStartedAtMs, startedAt);
+  assert.equal(app.current.clock.startedAtMs, startedAt);
 });
 
 test('save identity survives pause, resume and restoring the same account draft', async t => {
@@ -175,19 +175,39 @@ test('save identity survives pause, resume and restoring the same account draft'
   }
   const app = await setup(t, { Date: Clock });
   await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
-  const sessionStart = app.current.workoutSessionStartedAtMs;
+  const sessionStart = app.current.clock.sessionStartedAtMs;
   assert.equal(typeof sessionStart, 'number');
-  const timerStart = app.current.workoutStartedAtMs;
+  const timerStart = app.current.clock.startedAtMs;
   await app.run(c => c.toggleTimerPause());
   now += 60_000;
   await app.run(c => c.toggleTimerPause());
-  assert.notEqual(app.current.workoutStartedAtMs, timerStart);
-  assert.equal(app.current.workoutSessionStartedAtMs, sessionStart);
+  assert.notEqual(app.current.clock.startedAtMs, timerStart);
+  assert.equal(app.current.clock.sessionStartedAtMs, sessionStart);
   await app.changeUser('B');
   const saved = await app.storage.loadWorkoutDraft('A');
   assert.equal(saved.sessionStartTime, new Date(sessionStart).toISOString());
   await app.changeUser('A');
-  assert.equal(app.current.workoutSessionStartedAtMs, sessionStart);
+  assert.equal(app.current.clock.sessionStartedAtMs, sessionStart);
+});
+
+test('restoring a paused workout retains ten seconds and the original save identity', async t => {
+  let now = Date.UTC(2026, 9, 18, 12);
+  class Clock extends Date {
+    static now() { return now; }
+  }
+  const app = await setup(t, { Date: Clock });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  const started = now;
+  now += 10_000;
+  await app.run(c => c.toggleTimerPause());
+  now += 120_000;
+  await app.changeUser('B');
+  await app.changeUser('A');
+  assert.equal(app.current.isTimerPaused, true);
+  assert.equal(app.current.elapsedSeconds, 10);
+  const times = app.current.getWorkoutSaveTimes();
+  assert.equal(Date.parse(times.sessionStartTime), started);
+  assert.equal(Date.parse(times.endTime) - Date.parse(times.startTime), 10_000);
 });
 
 test('an exercise request started by another account cannot add to the new workout', async t => {
@@ -426,7 +446,7 @@ test('a legacy version-two draft restores omitted names and side without changin
   }] };
   const app = await setup(t, { initialValues: [['lyfttrack:workout_draft:A', JSON.stringify(olderDraft)]] });
   assert.equal(app.current.didRestoreDraft, true);
-  assert.equal(app.current.workoutSessionStartedAtMs, Date.parse(startTime));
+  assert.equal(app.current.clock.sessionStartedAtMs, Date.parse(startTime));
   assert.equal(app.current.activeExercises[0].exercise.name, 'Press');
   assert.equal(app.current.activeExercises[0].sets[0].side, 'both');
   assert.equal(app.current.activeExercises[0].sets[0].set_type, 'warmup');

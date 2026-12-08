@@ -125,10 +125,8 @@ export default function ActiveWorkout() {
   }, [searchParams.copyFromWorkoutId]);
 
   const {
-    workoutStartedAtMs,
-    workoutSessionStartedAtMs,
+    getWorkoutSaveTimes,
     safeDeactivateKeepAwake,
-    ensureWorkoutStarted,
     activeTemplateId,
     setActiveTemplateId,
     activeExercises,
@@ -353,17 +351,13 @@ export default function ActiveWorkout() {
     setFinishError(null);
 
     try {
-      const startedAtMs = workoutStartedAtMs ?? ensureWorkoutStarted();
-      const startTime = new Date(startedAtMs).toISOString();
-
       const result = await completeWorkout({
         name: normalizedWorkoutName,
         notes: null,
         templateId: activeTemplateId,
         exerciseRestSecondsByExerciseId: getExerciseRestSecondsByExerciseId(),
         notesByExerciseId: finishPreview.notesByExerciseId,
-        startTime,
-        sessionStartTime: new Date(workoutSessionStartedAtMs ?? startedAtMs).toISOString(),
+        ...getWorkoutSaveTimes(),
         setDrafts: finishPreview.setDrafts,
       }, clearDraft);
 

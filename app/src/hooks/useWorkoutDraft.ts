@@ -4,12 +4,14 @@ import type { ActiveExercise } from '@/hooks/useActiveWorkoutState';
 import type { DraftExercise, WorkoutDraft } from '@/services/offlineSyncService';
 import { SCHEMA_VERSION, clearWorkoutDraft, loadWorkoutDraft, saveWorkoutDraftNow } from '@/services/offlineSyncService';
 
+import { serializeWorkoutClock } from '@/utils/workoutClock';
+import type { WorkoutClock } from '@/utils/workoutClock';
+
 const WRITE_DEBOUNCE_MS = 800;
 
 type SessionSnapshot = {
   userId: string | null;
-  startedAtMs: number | null;
-  sessionStartedAtMs: number | null;
+  clock: WorkoutClock | null;
   workoutName: string | null;
   templateId: string | null;
 };
@@ -29,7 +31,7 @@ function buildDraftId(userId: string, sessionStartedAtMs: number) {
 }
 
 export function useWorkoutDraft({
-  userId, startedAtMs, sessionStartedAtMs, workoutName, templateId, exercises, exercisesRef, onRestore,
+  userId, clock, workoutName, templateId, exercises, exercisesRef, onRestore,
 }: WorkoutDraftOptions) {
   const [recovery, setRecovery] = useState<RecoveryStatus>(userId ? 'pending' : 'ready');
   const pendingWrite = useRef<{ timer: ReturnType<typeof setTimeout>; draft: DraftSnapshot } | null>(null);
@@ -38,11 +40,10 @@ export function useWorkoutDraft({
   const restore = useRef(onRestore);
 
   const getDraft = useCallback((): DraftSnapshot | null => {
-    if (!userId || startedAtMs === null) {
+    if (!userId || !clock) {
       return null;
     }
-    const sessionStart = sessionStartedAtMs ?? startedAtMs;
-    const draftId = buildDraftId(userId, sessionStart);
+    const draftId = buildDraftId(userId, clock.sessionStartedAtMs);
     if (completedDraftId.current === draftId) {
       return null;
     }
@@ -51,12 +52,11 @@ export function useWorkoutDraft({
       draftId,
       userId,
       workoutName: workoutName ?? undefined,
-      startTime: new Date(startedAtMs).toISOString(),
-      sessionStartTime: new Date(sessionStart).toISOString(),
+      ...serializeWorkoutClock(clock),
       templateId,
       exercises: exercisesRef.current.map(exerciseToDraft),
     };
-  }, [exercisesRef, sessionStartedAtMs, startedAtMs, templateId, userId, workoutName]);
+  }, [clock, exercisesRef, templateId, userId, workoutName]);
 
   const latestDraft = useRef(getDraft);
   useLayoutEffect(() => {
@@ -155,12 +155,12 @@ export function useWorkoutDraft({
     }
     recoveryCancelled.current = true;
     setRecovery(current => current === 'pending' ? 'ready' : current);
-    if (startedAtMs !== null) {
-      completedDraftId.current = buildDraftId(userId, sessionStartedAtMs ?? startedAtMs);
+    if (clock) {
+      completedDraftId.current = buildDraftId(userId, clock.sessionStartedAtMs);
     }
     takePendingWrite();
     await clearWorkoutDraft(userId);
-  }, [sessionStartedAtMs, startedAtMs, takePendingWrite, userId]);
+  }, [clock, takePendingWrite, userId]);
 
   const resetDraftRecovery = useCallback(() => {
     setRecovery(current => current === 'restored' ? 'ready' : current);

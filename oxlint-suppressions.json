@@ -159,19 +159,19 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-argument": {
-      "count": 2
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 2
+      "count": 1
     },
     "unicorn/consistent-function-scoping": {
-      "count": 2
+      "count": 1
     }
   },
   "app/app/(tabs)/athletes.tsx": {
@@ -524,16 +524,16 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "app/app/workout/active.tsx": {

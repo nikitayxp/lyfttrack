@@ -18,6 +18,7 @@ import { AppButton } from '@/components/ui/AppButton';
 import { useAppToast } from '@/context/ToastContext';
 import { clearSignUpDraft } from '@/services/signUpDraft';
 import { supabase } from '@/services/supabase';
+import { goBack } from '@/utils/navigation';
 import { showAlert } from '@/utils/showAlert';
 
 const palette = Colors.dark;
@@ -67,17 +68,6 @@ export default function VerifyScreen() {
 
     // The account exists now, so the half-finished form is dead weight.
     await clearSignUpDraft();
-  }
-
-  function handleBackToSignUp() {
-    // Reaching verify by reopening the app leaves nothing on the stack, and
-    // router.back() there is a silent no-op — the button looked broken.
-    if (router.canGoBack()) {
-      router.back();
-      return;
-    }
-
-    router.replace('/(auth)/sign-up' as any);
   }
 
   async function handleVerify() {
@@ -164,7 +154,7 @@ export default function VerifyScreen() {
 
             <TouchableOpacity
               style={styles.switchAction}
-              onPress={handleBackToSignUp}
+              onPress={() => goBack('/(auth)/sign-up')}
               disabled={loading}
               activeOpacity={ACTIVE_OPACITY}
               accessibilityRole="button"

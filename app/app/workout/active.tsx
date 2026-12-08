@@ -26,7 +26,7 @@ import {
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
-import { getExerciseReferenceData, type PreviousExercisePerformanceSet } from '@/services/workoutService';
+import { getExerciseReferenceData, type PreviousExercisePerformanceSet } from '@/services/exerciseReferences';
 import { useActiveExercisePicker } from '@/hooks/useActiveExercisePicker';
 import { useWorkoutPreload } from '@/hooks/useWorkoutPreload';
 import { completeWorkout } from '@/services/workoutCompletion';

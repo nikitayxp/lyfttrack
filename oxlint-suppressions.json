@@ -1277,10 +1277,10 @@
   },
   "app/src/services/workoutService.ts": {
     "curly": {
-      "count": 11
+      "count": 7
     },
     "import/consistent-type-specifier-style": {
-      "count": 2
+      "count": 1
     },
     "no-console": {
       "count": 6
@@ -1301,7 +1301,7 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "typescript/use-unknown-in-catch-callback-variable": {
       "count": 3

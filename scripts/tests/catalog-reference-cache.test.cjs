@@ -68,7 +68,7 @@ function setup(pageLimit = 137, builtInCount = 1201) {
     },
   });
   const catalog = load('app/src/services/exerciseCatalogService.ts');
-  const references = load('app/src/services/workoutService.ts');
+  const references = load('app/src/services/exerciseReferences.ts');
   return { catalog, references, calls, switchAccount(id) { account = id; } };
 }
 
@@ -118,4 +118,21 @@ test('full and visible catalogs have separate caches scoped to the account', asy
 });
 test('active exercise references batch all requested ids and dedupe pending requests',async()=>{
  const {references,calls}=setup();const [a,b]=await Promise.all([references.getExerciseReferenceData(['e2','e1'],'draft'),references.getExerciseReferenceData(['e1','e2'],'draft')]);assert.equal(calls.length,1);assert.equal(a.bests.e1.bestWeight,100);assert.equal(b.previousByExerciseId.e2[0].weight,100);assert.deepEqual(Array.from(calls[0].args.p_exercise_ids),['e1','e2']);
+});
+
+test('adding a workout exercise only requests its reference once across both consumers', async () => {
+  const { references, calls, switchAccount } = setup();
+  await references.getExerciseReferenceData(['bench', 'row'], null);
+  const [previous, visible] = await Promise.all([
+    references.getPreviousExercisePerformance('squat', null),
+    references.getExerciseReferenceData(['bench', 'row', 'squat'], null),
+  ]);
+  assert.equal(previous[0].weight, 100);
+  assert.equal(visible.bests.bench.bestWeight, 100);
+  assert.deepEqual(calls.map(call => Array.from(call.args.p_exercise_ids)), [['bench', 'row'], ['squat']]);
+  await references.getExerciseReferenceData(['squat'], 'excluded');
+  switchAccount('b');
+  await references.getExerciseReferenceData(['squat'], null);
+  assert.equal(calls.length, 4);
+  assert.equal(calls[2].args.p_excluded_workout_id, 'excluded');
 });

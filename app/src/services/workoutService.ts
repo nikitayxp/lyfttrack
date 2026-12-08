@@ -7,16 +7,15 @@ import { collectWorkoutCardSamples, composeWorkoutCards } from '@/services/worko
 import type { PublicProfile, RawWorkoutFeedRow, RawWorkoutFeedSetRow, RelationCountRow, WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
-import { workoutReferenceCache, invalidateWorkoutDataCache } from '@/services/dataCache';
+import { invalidateWorkoutDataCache } from '@/services/dataCache';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
 import type { Tables } from '@/types/database';
-import { normalizeExerciseIdList, normalizeOptionalId, sanitizeText } from '@/utils/inputValidation';
+import { normalizeOptionalId, sanitizeText } from '@/utils/inputValidation';
 import { calculateDurationSeconds, normalizeSetType } from '@/services/workoutSession.types';
 import { normalizeSetSide } from '@/services/workoutSetPreparation';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
 import {
   findWorkoutRecordSets,
-  type PersonalBest,
   type PersonalRecordSetSample,
 } from '@/utils/personalRecords';
 import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
@@ -33,14 +32,6 @@ export type WorkoutMonthBucket = {
   year: number;
   month: number;
   count: number;
-};
-
-export type PreviousExercisePerformanceSet = {
-  setNumber: number | null;
-  weight: number | null;
-  reps: number | null;
-  rir: number | null;
-  setType: WorkoutSetType;
 };
 
 export type WorkoutDetailsSet = Pick<
@@ -198,37 +189,6 @@ async function resolvePrCountsByWorkoutId(
     counts.set(workout.id, recordSets.length);
   }
   return counts;
-}
-
-export type ExerciseReferenceData = {
-  previousByExerciseId: Record<string, PreviousExercisePerformanceSet[]>;
-  restTimes: Record<string, number>;
-  bests: Record<string, PersonalBest>;
-};
-
-export async function getExerciseReferenceData(exerciseIds: string[], currentWorkoutId: string | null): Promise<ExerciseReferenceData> {
-  const user = await getSessionUserOrThrow();
-  const ids = normalizeExerciseIdList(exerciseIds).sort();
-  if (!ids.length) return {previousByExerciseId: {}, restTimes: {}, bests: {}};
-  return workoutReferenceCache.get(user.id, JSON.stringify([ids, currentWorkoutId]), async () => {
-    const { data, error } = await supabase.rpc('exercise_training_references', {
-      p_exercise_ids: ids, p_excluded_workout_id: normalizeOptionalId(currentWorkoutId) ?? undefined,
-    });
-    if (error) throw new Error(`Unable to load exercise references: ${error.message}`);
-    const result: ExerciseReferenceData = {previousByExerciseId: {}, restTimes: {}, bests: {}};
-    for (const row of (data ?? []) as {exercise_id: string; best_weight: number; best_e1rm: number; rest_time: number | null; last_sets: PreviousExercisePerformanceSet[]}[]) {
-      result.previousByExerciseId[row.exercise_id] = row.last_sets.map(set => ({...set, setType: normalizeSetType(set.setType)}));
-      result.bests[row.exercise_id] = {bestWeight: row.best_weight, bestE1rm: row.best_e1rm};
-      if (row.rest_time !== null) result.restTimes[row.exercise_id] = row.rest_time;
-    }
-    return result;
-  });
-}
-
-export async function getPreviousExercisePerformance(exerciseId: string, currentWorkoutId: string | null): Promise<PreviousExercisePerformanceSet[]> {
-  const id = normalizeOptionalId(exerciseId);
-  if (!id) throw new Error('Exercise id is required to load previous performance.');
-  return (await getExerciseReferenceData([id], currentWorkoutId)).previousByExerciseId[id] ?? [];
 }
 
 async function getFeedParticipantIds(userId: string): Promise<string[]> {

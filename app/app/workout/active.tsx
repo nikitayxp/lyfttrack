@@ -1,6 +1,5 @@
-import type { ExerciseCatalogFilters, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
+import type { ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
 import { getErrorMessage } from '@/services/serviceErrors';
-import { getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -28,6 +27,7 @@ import {
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import { getExerciseReferenceData, type PreviousExercisePerformanceSet } from '@/services/workoutService';
+import { useActiveExercisePicker } from '@/hooks/useActiveExercisePicker';
 import { useWorkoutPreload } from '@/hooks/useWorkoutPreload';
 import { completeWorkout } from '@/services/workoutCompletion';
 import {
@@ -56,7 +56,7 @@ import {
   getLocalizedExerciseName,
 } from '@/utils/exerciseLocalization';
 import Reanimated, { FadeInDown } from 'react-native-reanimated';
-import { getCatalogMuscleLabel, matchesExerciseSearch } from '@/utils/exerciseSearch';
+import { getCatalogMuscleLabel, matchesExerciseSearch, orderExercisesByIds } from '@/utils/exerciseSearch';
 import {
   EMPTY_PERSONAL_BEST,
   isRecordSet,
@@ -91,13 +91,6 @@ const EQUIPMENT_FILTER_CHIP_KEYS: readonly ExerciseLibraryEquipmentFilter[] = [
   'bodyweight',
   'kettlebell',
 ];
-
-function buildCatalogCacheKey(filters: ExerciseCatalogFilters): string {
-  const muscle = filters.muscle ?? 'all';
-  const equipment = filters.equipment ?? 'all';
-
-  return `${muscle}::${equipment}`;
-}
 
 export default function ActiveWorkout() {
   const { t } = useTranslation();
@@ -170,10 +163,13 @@ export default function ActiveWorkout() {
   const [selectedMuscleFilter, setSelectedMuscleFilter] = useState<ExerciseLibraryMuscleFilter | 'recent' | 'custom'>('all');
   const [selectedEquipmentFilter, setSelectedEquipmentFilter] = useState<ExerciseLibraryEquipmentFilter>('all');
   const [createExerciseVisible, setCreateExerciseVisible] = useState(false);
-  const [catalogExercises, setCatalogExercises] = useState<ExerciseRow[]>([]);
-  const [recentExerciseIds, setRecentExerciseIds] = useState<string[]>([]);
-  const [isLoadingExercises, setIsLoadingExercises] = useState(true);
-  const [exerciseLoadError, setExerciseLoadError] = useState<string | null>(null);
+  const {
+    exercises: catalogExercises,
+    recentIds: recentExerciseIds,
+    loading: isLoadingExercises,
+    error: exerciseLoadError,
+    retry: retryExercises,
+  } = useActiveExercisePicker(exercisePickerVisible, selectedMuscleFilter, selectedEquipmentFilter);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
@@ -195,7 +191,6 @@ export default function ActiveWorkout() {
   >({});
   const [personalBestsByExerciseId, setPersonalBestsByExerciseId] = useState<Record<string, PersonalBest>>({});
   const [recordSetIds, setRecordSetIds] = useState<Set<string>>(new Set());
-  const exerciseCatalogByFilterRef = useRef<Map<string, ExerciseRow[]>>(new Map());
 
   const activeExerciseIdsKey = useMemo(
     () => activeExercises.map((exercise) => exercise.exercise.id).sort().join(','),
@@ -268,34 +263,6 @@ export default function ActiveWorkout() {
     [handleSetCompletionToggle, personalBestsByExerciseId]
   );
 
-  const loadExercises = useCallback(async (filters: ExerciseCatalogFilters, forceRefresh = false) => {
-    const cacheKey = buildCatalogCacheKey(filters);
-
-    if (!forceRefresh) {
-      const cachedExercises = exerciseCatalogByFilterRef.current.get(cacheKey);
-
-      if (cachedExercises) {
-        setCatalogExercises(cachedExercises);
-        setExerciseLoadError(null);
-        setIsLoadingExercises(false);
-        return;
-      }
-    }
-
-    setIsLoadingExercises(true);
-    setExerciseLoadError(null);
-
-    try {
-      const exercises = await getExercisesCatalog(filters);
-      exerciseCatalogByFilterRef.current.set(cacheKey, exercises);
-      setCatalogExercises(exercises);
-    } catch (error) {
-      setExerciseLoadError(getErrorMessage(error));
-    } finally {
-      setIsLoadingExercises(false);
-    }
-  }, []);
-
   const applySuggestedWorkoutTitle = useCallback((value: string | null | undefined) => {
     if (hasManualWorkoutTitle) {
       return;
@@ -308,79 +275,6 @@ export default function ActiveWorkout() {
 
     setWorkoutTitleInput(normalizedValue ?? t('workout.defaultActiveWorkoutName'));
   }, [hasManualWorkoutTitle, setWorkoutTitleInput, t]);
-
-  const loadRecentExercises = useCallback(async () => {
-    setIsLoadingExercises(true);
-    setExerciseLoadError(null);
-
-    try {
-      const [catalog, ids] = await Promise.all([
-        getExercisesCatalog({ equipment: selectedEquipmentFilter }),
-        getRecentExerciseIds(),
-      ]);
-      setCatalogExercises(orderExercisesByIds(catalog, ids));
-    } catch (err) {
-      setExerciseLoadError(getErrorMessage(err));
-    } finally {
-      setIsLoadingExercises(false);
-    }
-  }, [selectedEquipmentFilter]);
-
-  const loadCustomExercises = useCallback(async () => {
-    setIsLoadingExercises(true);
-    setExerciseLoadError(null);
-
-    try {
-      const catalog = await getExercisesCatalog({ equipment: selectedEquipmentFilter });
-      setCatalogExercises(catalog.filter((e) => e.is_custom));
-    } catch (err) {
-      setExerciseLoadError(getErrorMessage(err));
-    } finally {
-      setIsLoadingExercises(false);
-    }
-  }, [selectedEquipmentFilter]);
-
-  // Carregado sempre que o picker abre, e nao apenas no filtro Recentes: a
-  // lista por omissao passa a comecar por eles.
-  useEffect(() => {
-    if (!exercisePickerVisible) {
-      return;
-    }
-
-    let isMounted = true;
-
-    void getRecentExerciseIds()
-      .then((ids) => {
-        if (isMounted) {
-          setRecentExerciseIds(ids);
-        }
-      })
-      .catch(() => {
-        // Sem recentes a lista fica na ordem normal, que e o comportamento antigo.
-      });
-
-    return () => {
-      isMounted = false;
-    };
-  }, [exercisePickerVisible]);
-
-  useEffect(() => {
-    if (!exercisePickerVisible) {
-      return;
-    }
-
-    if (selectedMuscleFilter === 'recent') {
-      void loadRecentExercises();
-      return;
-    }
-
-    if (selectedMuscleFilter === 'custom') {
-      void loadCustomExercises();
-      return;
-    }
-
-    void loadExercises({ muscle: selectedMuscleFilter, equipment: selectedEquipmentFilter });
-  }, [exercisePickerVisible, loadCustomExercises, loadExercises, loadRecentExercises, selectedEquipmentFilter, selectedMuscleFilter]);
 
   const closeExercisePicker = useCallback(() => {
     setExercisePickerVisible(false);
@@ -1304,22 +1198,7 @@ export default function ActiveWorkout() {
                     <Text style={styles.modalStatusText}>{exerciseLoadError}</Text>
                     <TouchableOpacity
                       style={styles.modalRetryButton}
-                      onPress={() => {
-                        if (selectedMuscleFilter === 'recent') {
-                          void loadRecentExercises();
-                          return;
-                        }
-
-                        if (selectedMuscleFilter === 'custom') {
-                          void loadCustomExercises();
-                          return;
-                        }
-
-                        void loadExercises(
-                          { muscle: selectedMuscleFilter, equipment: selectedEquipmentFilter },
-                          true
-                        );
-                      }}
+                      onPress={retryExercises}
                       activeOpacity={ACTIVE_OPACITY}
                       accessibilityRole="button"
                       accessibilityLabel={t('common.retry')}
@@ -1355,10 +1234,7 @@ export default function ActiveWorkout() {
         onClose={() => setCreateExerciseVisible(false)}
         variant="active"
         sheetStyle={styles.trainingSheet}
-        onCreated={async exercise => {
-          exerciseCatalogByFilterRef.current.clear();
-          const muscle = selectedMuscleFilter === 'recent' || selectedMuscleFilter === 'custom' ? 'all' : selectedMuscleFilter;
-          await loadExercises({ muscle, equipment: selectedEquipmentFilter }, true);
+        onCreated={exercise => {
           addExercise(exercise);
           setExercisePickerVisible(false);
         }}

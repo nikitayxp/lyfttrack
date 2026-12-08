@@ -440,6 +440,49 @@ test('a page that sees the saved comment before its response keeps the count at 
   assert.equal(card().commentsCount, 1);
 });
 
+test('a deferred comment page stays in server order when an optimistic send settles', async t => {
+  const page = Promise.withResolvers();
+  const send = Promise.withResolvers();
+  const oldest = { id: 'old', content: 'Old', created_at: '2026-10-19T10:00:00+00:00' };
+  const middle = { id: 'middle', content: 'Middle', created_at: '2026-10-19T10:00:00.000100+00:00' };
+  const newest = { id: 'new', content: 'New', created_at: '2026-10-19T10:00:00.000200+00:00' };
+  const app = await setup(t, async () => [{ id: 'workout', user_id: 'owner', comments_count: 2 }],
+    async (_id, { offset }) => offset === 0 ? [oldest] : page.promise,
+    undefined, undefined, undefined, () => send.promise);
+  const card = () => app.tree.root.findByType('WorkoutCard').props;
+  const modal = () => app.tree.root.findByType('Comments').props;
+  await act(async () => card().onOpenComments());
+  await act(async () => modal().onLoadMore());
+  await act(async () => modal().onChangeInput(newest.content));
+  await act(async () => modal().onSend());
+  await act(async () => page.resolve([middle]));
+  await act(async () => send.resolve(newest));
+  assert.deepEqual(Array.from(modal().comments, row => row.id), ['old', 'middle', 'new']);
+  assert.equal(card().commentsCount, 3);
+});
+
+test('temporarily filtering out a workout preserves its in-flight comment lock', async t => {
+  const sent = Promise.withResolvers();
+  let sendCalls = 0;
+  const app = await setup(t, async filter => filter?.search ? [] : [{ id: 'workout', user_id: 'owner', comments_count: 2 }],
+    async () => [], undefined, undefined, undefined, () => { sendCalls++; return sent.promise; });
+  const modal = () => app.tree.root.findByType('Comments').props;
+  const open = () => act(async () => app.tree.root.findByType('WorkoutCard').props.onOpenComments());
+  await open();
+  await act(async () => modal().onChangeInput('First'));
+  await act(async () => modal().onSend());
+  await app.search('another workout');
+  await app.search('');
+  await open();
+  assert.equal(modal().isSending, true);
+  await act(async () => modal().onChangeInput('Second'));
+  await act(async () => modal().onSend());
+  assert.equal(sendCalls, 1);
+  await act(async () => sent.resolve({ id: 'first', content: 'First', created_at: '2026-10-19T10:00:00Z' }));
+  assert.equal(modal().isSending, false);
+  assert.deepEqual(Array.from(modal().comments, row => row.id), ['first']);
+});
+
 test('a failed history continuation retries the same page and clears its error on success', async t => {
   const pages = [];
   const app = await setup(t, async (_filter, page, id) => {

@@ -843,9 +843,6 @@
     }
   },
   "app/src/context/PreferencesContext.tsx": {
-    "import/consistent-type-specifier-style": {
-      "count": 2
-    },
     "no-console": {
       "count": 1
     },

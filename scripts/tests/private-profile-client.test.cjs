@@ -58,7 +58,7 @@ function setup({ bootstrap = false, failCards = false, bootstrapRace = false, us
   supabase.auth.updateUser = async () => ({ data: { user }, error: null });
   const load = createSourceLoader({
     '@/services/supabase': { supabase },
-    '@/services/workoutService': { getAuthenticatedUserOrThrow: async () => user },
+
     '@/services/authUserService': { getAuthenticatedUserOrThrow: async () => user, getSessionUserOrThrow: async () => user },
     '@/services/authSessionStore': { onAuthAccountChange() {} },
     'expo-image-picker': {},

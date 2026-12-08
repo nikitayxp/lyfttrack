@@ -78,7 +78,7 @@ function setup({ count = 1005, oneWorkoutPerSet = false, failLater = false, frac
             };
             return query;
         } };
-    const stats = loadSource({ '@/services/supabase': { supabase }, '@/services/authUserService': {getSessionUserOrThrow:async()=>({id:user})}, '@/services/workoutService': { getAuthenticatedUserOrThrow: async () => ({ id: user }), normalizeSetType: v => v ?? 'normal' } })('app/src/services/statsService.ts');
+    const stats = loadSource({ '@/services/supabase': { supabase }, '@/services/authUserService': {getSessionUserOrThrow:async()=>({id:user})}, '@/services/workoutSession.types': { normalizeSetType: v => v ?? 'normal' } })('app/src/services/statsService.ts');
     return { stats, calls, now };
 }
 test('tracked exercises include an exercise appearing after the server row cap', async () => {

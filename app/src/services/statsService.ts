@@ -1,10 +1,8 @@
+import { normalizeSetType } from '@/services/workoutSession.types';
+import type { WorkoutSetType } from '@/services/workoutSession.types';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { loadAllRows } from '@/services/queryPages';
 import { supabase } from '@/services/supabase';
-import {
-  normalizeSetType,
-  type WorkoutSetType,
-} from '@/services/workoutService';
 import { EXERCISE_MUSCLE_LABELS, resolveExerciseMuscleKey, type ExerciseMuscleKey } from '@/constants/exerciseCatalog';
 import type { Tables } from '@/types/database';
 import { getLocalizedExerciseName, type ExerciseNameSource } from '@/utils/exerciseLocalization';

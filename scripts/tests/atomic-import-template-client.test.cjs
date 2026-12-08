@@ -17,10 +17,7 @@ function setup({fail=false, rows=0, serverCap=1000, rpc: rpcOverride}={}) {
       return query;
     }
   };
-  const dependencies={'@/services/supabase':{supabase},'@react-native-async-storage/async-storage':storage,'expo-router':{router:{}},'@/services/workoutService':{
-    getAuthenticatedUserOrThrow:async()=>user,getExercisesCatalog:async()=>exercises,
-    normalizeWriteText:v=>v??null
-  }};
+  const dependencies={'@/services/supabase':{supabase},'@react-native-async-storage/async-storage':storage,'expo-router':{router:{}},'@/services/authUserService':{getAuthenticatedUserOrThrow:async()=>user},'@/services/exerciseCatalogService':{getExercisesCatalog:async()=>exercises}};
   const parsed={workouts:[{title:'Workout',startTime:'2026-01-01T00:00:00.000Z',endTime:'2026-01-01T01:00:00.000Z',description:null,exercises:[{title:'Bench',notes:null,sets:[{setNumber:1,weightKg:20,reps:8,setType:'normal'}]}]}]};
   const parser={parseHevyCsv:()=>parsed,collectExerciseTitles:()=>['Bench']};
   const load=createSourceLoader({...dependencies,'./hevyCsv':parser});

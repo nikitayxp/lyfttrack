@@ -1,3 +1,4 @@
+import { extractSupabaseErrorMeta, getErrorMessage } from '@/services/serviceErrors';
 import { loadAllRows } from '@/services/queryPages';
 import { getWorkoutRecordSummaries } from '@/services/workoutReadModels';
 import { collectWorkoutCardSamples, composeWorkoutCards } from '@/services/workoutCardReadModel';
@@ -7,8 +8,8 @@ import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/a
 import { workoutReferenceCache, invalidateWorkoutDataCache } from '@/services/dataCache';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
 import type { Tables } from '@/types/database';
-import { sanitizeText } from '@/utils/inputValidation';
-import { normalizeSetType } from '@/services/workoutSession.types';
+import { normalizeExerciseIdList, normalizeOptionalId, sanitizeText } from '@/utils/inputValidation';
+import { calculateDurationSeconds, normalizeSetType } from '@/services/workoutSession.types';
 import { normalizeSetSide } from '@/services/workoutSetPreparation';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
 import {
@@ -18,18 +19,7 @@ import {
 } from '@/utils/personalRecords';
 import { estimateOneRepMax } from '@/utils/estimateOneRepMax';
 
-export { getAuthenticatedUserOrThrow } from '@/services/authUserService';
-
-export { createCustomExercisesForImport, createExercise, getExercisesByIds, getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
-export type { CreateExerciseInput, ExerciseCatalogFilters, ExerciseCatalogItem, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
-export { normalizeWriteText } from '@/utils/inputValidation';
-export type { WorkoutSetType } from '@/services/workoutSession.types';
-export { normalizeSetType } from '@/services/workoutSession.types';
-export type { PublicProfile, WorkoutFeedExerciseGroup, WorkoutFeedExerciseSet, WorkoutFeedItem } from '@/services/workoutCardReadModel';
-export type WorkoutExerciseRow = Tables<'workout_exercises'>;
-export type ProfileRow = Tables<'profiles'>;
-
-
+type WorkoutExerciseRow = Tables<'workout_exercises'>;
 
 export type WorkoutListFilter = {
   periodKey?: string | null;
@@ -96,49 +86,6 @@ export type WorkoutDetails = Pick<
 
 // ---------- Helpers ----------
 
-export function normalizeIsoTimestamp(value: string, label: string): string {
-  const normalized = sanitizeText(value, { maxLength: 64, allowEmpty: false, stripTags: false });
-
-  if (!normalized) {
-    throw new Error(`${label} is required.`);
-  }
-
-  const parsed = new Date(normalized);
-
-  if (!Number.isFinite(parsed.getTime())) {
-    throw new Error(`${label} must be a valid datetime.`);
-  }
-
-  return parsed.toISOString();
-}
-
-export function normalizeExerciseIdList(exerciseIds: string[]): string[] {
-  const result: string[] = [];
-  const seen = new Set<string>();
-
-  for (const value of exerciseIds) {
-    const normalized = value.trim();
-
-    if (!normalized || seen.has(normalized)) {
-      continue;
-    }
-
-    seen.add(normalized);
-    result.push(normalized);
-  }
-
-  return result;
-}
-
-export function normalizeOptionalId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 type ExerciseSummary = Pick<
   ExerciseCatalogItem,
   'id' | 'name' | 'name_en' | 'name_pt' | 'muscle_group' | 'equipment' | 'is_custom' | 'created_by' | 'image_url'
@@ -164,15 +111,7 @@ const HISTORY_SET_FIELDS = 'id,exercise_id,set_number,weight,reps,rir,set_type,e
 const EMBEDDED_HISTORY_FIELDS = `${HISTORY_WORKOUT_FIELDS},history_sets:sets!sets_workout_id_fkey(${HISTORY_SET_FIELDS}),history_set_count:sets!sets_workout_id_fkey(count),viewer_likes:workout_likes(workout_id)` as const;
 const EMBEDDED_HISTORY_SET_LIMIT = 64;
 
-
-type SupabaseErrorMeta = {
-  code: string | null;
-  message: string;
-  details: string | null;
-  hint: string | null;
-};
-
-export function isWorkoutExercisesTableMissing(error: unknown): boolean {
+function isWorkoutExercisesTableMissing(error: unknown): boolean {
   const meta = extractSupabaseErrorMeta(error);
   const message = meta.message.toLowerCase();
 
@@ -180,37 +119,12 @@ export function isWorkoutExercisesTableMissing(error: unknown): boolean {
     (message.includes('workout_exercises') && message.includes('schema cache'));
 }
 
-export function isWorkoutExerciseIdColumnMissing(error: unknown): boolean {
+function isWorkoutExerciseIdColumnMissing(error: unknown): boolean {
   const meta = extractSupabaseErrorMeta(error);
   const message = meta.message.toLowerCase();
 
   return message.includes('workout_exercise_id') &&
     (message.includes('schema cache') || message.includes('column') || message.includes('could not find'));
-}
-
-export function extractSupabaseErrorMeta(error: unknown): SupabaseErrorMeta {
-  if (!error || typeof error !== 'object') {
-    return {
-      code: null,
-      message: 'Unknown error',
-      details: null,
-      hint: null,
-    };
-  }
-
-  const maybeError = error as {
-    code?: unknown;
-    message?: unknown;
-    details?: unknown;
-    hint?: unknown;
-  };
-
-  return {
-    code: typeof maybeError.code === 'string' ? maybeError.code : null,
-    message: typeof maybeError.message === 'string' ? maybeError.message : 'Unknown error',
-    details: typeof maybeError.details === 'string' ? maybeError.details : null,
-    hint: typeof maybeError.hint === 'string' ? maybeError.hint : null,
-  };
 }
 
 async function getPublicProfilesByIds(userIds: string[]): Promise<Map<string, PublicProfile>> {
@@ -284,25 +198,6 @@ async function resolvePrCountsByWorkoutId(
   return counts;
 }
 
-function toErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    return error.message;
-  }
-
-  return 'Unknown error';
-}
-
-export function calculateDurationSeconds(startIso: string, endIso: string): number {
-  const startMs = new Date(startIso).getTime();
-  const endMs = new Date(endIso).getTime();
-
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) {
-    return 0;
-  }
-
-  return Math.max(0, Math.floor((endMs - startMs) / 1000));
-}
-
 export type ExerciseReferenceData = {
   previousByExerciseId: Record<string, PreviousExercisePerformanceSet[]>;
   restTimes: Record<string, number>;
@@ -356,7 +251,6 @@ async function getFeedParticipantIds(userId: string): Promise<string[]> {
 
   return [...participantIds];
 }
-
 
 export function periodRangeIso(periodKey: string): { from: string; to: string } | null {
   const yearMatch = /^(\d{4})$/.exec(periodKey);
@@ -521,9 +415,9 @@ export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
 
   const workoutIds = rawWorkouts.map((w) => w.id);
   const latestCommentsPromise = Promise.resolve(supabase.rpc('latest_workout_comments', { p_workout_ids: workoutIds }))
-    .catch(error => ({data: null, error: {message: toErrorMessage(error)}}));
+    .catch(error => ({data: null, error: {message: getErrorMessage(error)}}));
   const recordSummaries = getWorkoutRecordSummaries(workoutIds).catch(error => {
-    console.warn('[workout-records] Unable to load record counts', {message: toErrorMessage(error)});
+    console.warn('[workout-records] Unable to load record counts', {message: getErrorMessage(error)});
     return null;
   });
   const [profileByUserId, {data: ownLikes, error: ownLikesError}, allSets] = await Promise.all([
@@ -741,7 +635,7 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
   }
 
   if (setRowsError) {
-    throw new Error(`Unable to load workout sets: ${toErrorMessage(setRowsError)}`);
+    throw new Error(`Unable to load workout sets: ${getErrorMessage(setRowsError)}`);
   }
 
   const workoutExercises = ((workoutExercisesRows ?? []) as RawWorkoutExerciseDetailsRow[]).map((row) => ({
@@ -971,7 +865,7 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
     }
   } catch (error) {
     prCheckFailed = true;
-    console.warn('[workout-records] Unable to load detail records', {message: toErrorMessage(error)});
+    console.warn('[workout-records] Unable to load detail records', {message: getErrorMessage(error)});
   }
 
   return {
@@ -1108,7 +1002,7 @@ export async function getUserWorkouts(
       .in('workout_id', incompleteWorkoutIds),
     'Unable to load workout history sets', { countFirstPage: true }) : [],
     (options?.deferRecords ? Promise.resolve(null) : getWorkoutRecordSummaries(workoutIds)).catch(error => {
-      console.warn('[workout-records] Unable to load record counts', {message: toErrorMessage(error)});
+      console.warn('[workout-records] Unable to load record counts', {message: getErrorMessage(error)});
       return null;
     }),
   ]);
@@ -1122,8 +1016,4 @@ export async function getUserWorkouts(
 
   const recordCounts = await resolvePrCountsByWorkoutId(cards, collectWorkoutCardSamples(cards), recordSummaries);
   return cards.map(card => ({ ...card, prCount: recordCounts.get(card.id) ?? 0 }));
-}
-
-export function getErrorMessage(error: unknown): string {
-  return toErrorMessage(error);
 }

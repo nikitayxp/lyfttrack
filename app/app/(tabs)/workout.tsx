@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, useTransition } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -18,12 +19,9 @@ import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/theme';
 import { ACTIVE_OPACITY, HIT_SLOP, Radius, Spacing } from '@/constants/Styles';
 import {
-  EXERCISE_EQUIPMENT_OPTIONS,
   EXERCISE_EQUIPMENT_TRANSLATION_KEY,
   EXERCISE_MUSCLE_OPTIONS,
   EXERCISE_MUSCLE_TRANSLATION_KEY,
-  type ExerciseEquipmentKey,
-  type ExerciseMuscleKey,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
@@ -39,6 +37,7 @@ import {
   type TemplateSummary,
 } from '@/services/templateService';
 import { Chip } from '@/components/ui/Chip';
+import { CustomExerciseSheet } from '@/components/common/CustomExerciseSheet';
 import { DismissibleBottomSheet } from '@/components/common/DismissibleBottomSheet';
 import { EmptyState } from '@/components/common/EmptyState';
 import { ExerciseThumbnail } from '@/components/common/ExerciseThumbnail';
@@ -50,13 +49,11 @@ import {
 import type { AppLanguage } from '@/i18n/resources';
 import { getCatalogMuscleLabel, projectExerciseCatalog } from '@/utils/exerciseSearch';
 import {
-  createExercise,
   getExercisesCatalog,
   getRecentExerciseIds,
   type ExerciseLibraryEquipmentFilter,
   type ExerciseLibraryMuscleFilter,
 } from '@/services/exerciseCatalogService';
-import { getErrorMessage } from '@/services/workoutService';
 import type { Tables } from '@/types/database';
 import { confirmAction } from '@/utils/confirmAction';
 import { showAlert } from '@/utils/showAlert';
@@ -137,10 +134,6 @@ export default function WorkoutScreen() {
   const deferredExerciseQuery = useDeferredValue(exerciseQuery);
   const [recentExerciseIds, setRecentExerciseIds] = useState<string[]>([]);
   const [isCreateExerciseModalVisible, setIsCreateExerciseModalVisible] = useState(false);
-  const [isCreatingExercise, setIsCreatingExercise] = useState(false);
-  const [exerciseNameInput, setExerciseNameInput] = useState('');
-  const [selectedMuscleKey, setSelectedMuscleKey] = useState<ExerciseMuscleKey | null>(null);
-  const [selectedEquipmentKey, setSelectedEquipmentKey] = useState<ExerciseEquipmentKey | null>(null);
   const [animationEpoch, setAnimationEpoch] = useState(0);
 
   useFocusEffect(
@@ -319,54 +312,6 @@ export default function WorkoutScreen() {
     setExerciseQuery('');
     setSelectedMuscleFilter('all');
     setSelectedEquipmentFilter('all');
-  }
-
-  function resetExerciseForm() {
-    setExerciseNameInput('');
-    setSelectedMuscleKey(null);
-    setSelectedEquipmentKey(null);
-  }
-
-  async function handleCreateExercise() {
-    const normalizedName = sanitizeText(exerciseNameInput, {
-      maxLength: INPUT_LIMITS.nameMax,
-      allowEmpty: false,
-    });
-
-    if (!normalizedName) {
-      showAlert(showToast, t('validation.title'), t('validation.exerciseNameRequired'), 'error');
-      return;
-    }
-
-    if (!selectedMuscleKey) {
-      showAlert(showToast, t('validation.title'), t('validation.selectMuscleGroup'), 'error');
-      return;
-    }
-
-    if (!selectedEquipmentKey) {
-      showAlert(showToast, t('validation.title'), t('validation.selectEquipment'), 'error');
-      return;
-    }
-
-    setIsCreatingExercise(true);
-
-    try {
-      await createExercise({
-        name: normalizedName,
-        muscleGroup: selectedMuscleKey,
-        equipment: selectedEquipmentKey,
-      });
-
-      setIsCreateExerciseModalVisible(false);
-      resetExerciseForm();
-      setHasLoadedCatalog(false);
-      await loadCatalogExercises();
-      showAlert(showToast, t('exercise.success.createdTitle'), t('exercise.success.createdDescription'));
-    } catch (error) {
-      showAlert(showToast, t('exercise.errors.create'), getErrorMessage(error), 'error');
-    } finally {
-      setIsCreatingExercise(false);
-    }
   }
 
   async function handleSaveTemplate() {
@@ -1037,94 +982,16 @@ export default function WorkoutScreen() {
         </SafeAreaView>
       </DismissibleBottomSheet>
 
-      <DismissibleBottomSheet
+      <CustomExerciseSheet
         visible={isCreateExerciseModalVisible}
         onClose={() => setIsCreateExerciseModalVisible(false)}
-      >
-            <Text style={styles.modalTitle}>{t('workout.createExercise')}</Text>
-
-            <TextInput
-              accessibilityLabel={t('accessibility.exerciseName', { defaultValue: 'Exercise name' })}
-              value={exerciseNameInput}
-              onChangeText={(value) => setExerciseNameInput(value.substring(0, INPUT_LIMITS.nameMax))}
-              placeholder={t('workout.name')}
-              placeholderTextColor={palette.textMuted}
-              style={styles.modalInput}
-              autoCapitalize="words"
-              maxLength={INPUT_LIMITS.nameMax}
-            />
-
-            <Text style={styles.optionSectionLabel}>{t('workout.muscleGroup')}</Text>
-            <View style={styles.optionChipGrid}>
-              {EXERCISE_MUSCLE_OPTIONS.map((muscleKey) => {
-                const isSelected = selectedMuscleKey === muscleKey;
-
-                return (
-                  <TouchableOpacity
-                    key={muscleKey}
-                    style={[styles.optionChip, isSelected && styles.optionChipSelected]}
-                    activeOpacity={ACTIVE_OPACITY}
-                    onPress={() => setSelectedMuscleKey(muscleKey)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                  >
-                    <Text style={[styles.optionChipText, isSelected && styles.optionChipTextSelected]}>
-                      {t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.optionSectionLabel}>{t('workout.equipment')}</Text>
-            <View style={styles.optionChipGrid}>
-              {EXERCISE_EQUIPMENT_OPTIONS.map((equipmentKey) => {
-                const isSelected = selectedEquipmentKey === equipmentKey;
-
-                return (
-                  <TouchableOpacity
-                    key={equipmentKey}
-                    style={[styles.optionChip, isSelected && styles.optionChipSelected]}
-                    activeOpacity={ACTIVE_OPACITY}
-                    onPress={() => setSelectedEquipmentKey(equipmentKey)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                  >
-                    <Text style={[styles.optionChipText, isSelected && styles.optionChipTextSelected]}>
-                      {t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.modalButtonRow}>
-              <TouchableOpacity
-                style={styles.modalCancelButton}
-                onPress={() => setIsCreateExerciseModalVisible(false)}
-                activeOpacity={ACTIVE_OPACITY}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.cancel')}
-              >
-                <Text style={styles.modalCancelButtonText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modalCreateButton, isCreatingExercise && styles.modalCreateButtonDisabled]}
-                onPress={() => void handleCreateExercise()}
-                activeOpacity={ACTIVE_OPACITY}
-                disabled={isCreatingExercise}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.create')}
-              >
-                {isCreatingExercise ? (
-                  <ActivityIndicator size="small" color={palette.textPrimary} />
-                ) : (
-                  <Text style={styles.modalCreateButtonText}>{t('common.create')}</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-      </DismissibleBottomSheet>
+        variant="template"
+        onCreated={async () => {
+          setHasLoadedCatalog(false);
+          await loadCatalogExercises();
+          showAlert(showToast, t('exercise.success.createdTitle'), t('exercise.success.createdDescription'));
+        }}
+      />
     </>
   );
 }
@@ -1591,44 +1458,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 8,
     marginTop: 2,
-  },
-  optionSectionLabel: {
-    color: palette.labelMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.35,
-    marginBottom: 6,
-    marginTop: 2,
-  },
-  optionChipGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 8,
-    rowGap: 8,
-    marginBottom: 10,
-  },
-  optionChip: {
-    minHeight: 34,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: palette.inputStroke,
-    backgroundColor: palette.surfaceAlt,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  optionChipSelected: {
-    borderColor: palette.accent,
-    backgroundColor: palette.chipFillSelected,
-  },
-  optionChipText: {
-    color: palette.chipText,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  optionChipTextSelected: {
-    color: palette.chipTextSelected,
   },
   modalStatusContainer: {
     borderWidth: 1,

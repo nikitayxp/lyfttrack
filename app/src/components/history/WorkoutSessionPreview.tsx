@@ -1,10 +1,10 @@
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, Text, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { Radius } from '@/constants/Styles';
 import { usePreferences } from '@/context/PreferencesContext';
-import type { WorkoutFeedItem } from '@/services/workoutService';
 import { summarizeExercisePreview } from '@/utils/workoutPreview';
 
 const palette = Colors.dark;

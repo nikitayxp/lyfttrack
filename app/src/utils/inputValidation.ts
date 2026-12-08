@@ -131,3 +131,46 @@ export function toSafeInteger(value: unknown, options: NumericOptions = {}): num
 
   return truncated;
 }
+
+export function normalizeIsoTimestamp(value: string, label: string): string {
+  const normalized = sanitizeText(value, { maxLength: 64, allowEmpty: false, stripTags: false });
+
+  if (!normalized) {
+    throw new Error(`${label} is required.`);
+  }
+
+  const parsed = new Date(normalized);
+
+  if (!Number.isFinite(parsed.getTime())) {
+    throw new Error(`${label} must be a valid datetime.`);
+  }
+
+  return parsed.toISOString();
+}
+
+export function normalizeExerciseIdList(exerciseIds: string[]): string[] {
+  const result: string[] = [];
+  const seen = new Set<string>();
+
+  for (const value of exerciseIds) {
+    const normalized = value.trim();
+
+    if (!normalized || seen.has(normalized)) {
+      continue;
+    }
+
+    seen.add(normalized);
+    result.push(normalized);
+  }
+
+  return result;
+}
+
+export function normalizeOptionalId(value: string | null | undefined): string | null {
+  if (!value) {
+    return null;
+  }
+
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}

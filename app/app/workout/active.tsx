@@ -1,3 +1,6 @@
+import type { ExerciseCatalogFilters, ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
+import { getErrorMessage } from '@/services/serviceErrors';
+import { getExercisesCatalog, getRecentExerciseIds, orderExercisesByIds } from '@/services/exerciseCatalogService';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
@@ -17,45 +20,21 @@ import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, HIT_SLOP, Radius, Spacing } from '@/constants/Styles';
 import {
-  EXERCISE_EQUIPMENT_OPTIONS,
   EXERCISE_EQUIPMENT_TRANSLATION_KEY,
   EXERCISE_MUSCLE_OPTIONS,
   EXERCISE_MUSCLE_TRANSLATION_KEY,
-  type ExerciseEquipmentKey,
-  type ExerciseMuscleKey,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
-import {
-  createExercise,
-  type ExerciseCatalogFilters,
-  type ExerciseLibraryEquipmentFilter,
-  type ExerciseLibraryMuscleFilter,
-  getErrorMessage,
-  getExercisesByIds,
-  getExercisesCatalog,
-  getRecentExerciseIds,
-  getExerciseReferenceData,
-  getWorkoutDetails,
-  orderExercisesByIds,
-  type PreviousExercisePerformanceSet,
-} from '@/services/workoutService';
-import { adoptForeignCustomExercises, getCopiedExerciseNotes } from '@/services/exerciseAdoptionService';
+import { getExerciseReferenceData, type PreviousExercisePerformanceSet } from '@/services/workoutService';
+import { useWorkoutPreload } from '@/hooks/useWorkoutPreload';
 import { completeWorkout } from '@/services/workoutCompletion';
-import { getTemplateById } from '@/services/templateService';
 import {
   WorkoutSaveValidationError,
   type FinishWorkoutResult,
 } from '@/services/workoutSession.types';
-import {
-  createExerciseBlock,
-  createExerciseBlockFromSets,
-  type ActiveExercise,
-  type ActiveSet,
-  type CopySetSeed,
-  type ExerciseRow,
-} from '@/hooks/useActiveWorkoutState';
+import type { ActiveExercise, ActiveSet, ExerciseRow } from '@/hooks/useActiveWorkoutState';
 import { useWorkoutContext } from '@/context/WorkoutContext';
 
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -64,6 +43,7 @@ import { ActiveWorkoutHeader } from '@/components/workout/ActiveWorkoutHeader';
 import { WorkoutRestTimer } from '@/components/workout/WorkoutRestTimer';
 import { WorkoutSummary } from '@/components/workout/WorkoutSummary';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
+import { CustomExerciseSheet } from '@/components/common/CustomExerciseSheet';
 import { DismissibleBottomSheet } from '@/components/common/DismissibleBottomSheet';
 import { ExerciseThumbnail } from '@/components/common/ExerciseThumbnail';
 import {
@@ -192,12 +172,6 @@ export default function ActiveWorkout() {
   const [createExerciseVisible, setCreateExerciseVisible] = useState(false);
   const [catalogExercises, setCatalogExercises] = useState<ExerciseRow[]>([]);
   const [recentExerciseIds, setRecentExerciseIds] = useState<string[]>([]);
-  const [preloadedTemplateId, setPreloadedTemplateId] = useState<string | null>(null);
-  const [preloadedCopyWorkoutId, setPreloadedCopyWorkoutId] = useState<string | null>(null);
-  const [isPreloadingTemplate, setIsPreloadingTemplate] = useState(false);
-  const [isPreloadingCopyWorkout, setIsPreloadingCopyWorkout] = useState(false);
-  const [templatePreloadError, setTemplatePreloadError] = useState<string | null>(null);
-  const [copyWorkoutPreloadError, setCopyWorkoutPreloadError] = useState<string | null>(null);
   const [isLoadingExercises, setIsLoadingExercises] = useState(true);
   const [exerciseLoadError, setExerciseLoadError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -209,10 +183,6 @@ export default function ActiveWorkout() {
   // Kept in the workout context so it survives a refresh through the draft.
   const workoutTitleInput = workoutName ?? t('workout.defaultActiveWorkoutName');
   const setWorkoutTitleInput = setWorkoutName;
-  const [isCreatingExercise, setIsCreatingExercise] = useState(false);
-  const [newExerciseName, setNewExerciseName] = useState('');
-  const [newExerciseMuscleGroup, setNewExerciseMuscleGroup] = useState<ExerciseMuscleKey | null>(null);
-  const [newExerciseEquipment, setNewExerciseEquipment] = useState<ExerciseEquipmentKey | null>(null);
   const [finishSummary, setFinishSummary] = useState<FinishWorkoutResult | null>(null);
   const [summaryExerciseNames, setSummaryExerciseNames] = useState<SummaryExercise[]>([]);
   const [isSummaryVisible, setIsSummaryVisible] = useState(false);
@@ -435,114 +405,18 @@ export default function ActiveWorkout() {
     }, [])
   );
 
-  const preloadTemplate = useCallback(
-    async (templateId: string, force = false) => {
-      const normalizedTemplateId = templateId.trim();
-
-      if (!normalizedTemplateId) {
-        return;
-      }
-
-      if (!force && preloadedTemplateId === normalizedTemplateId) {
-        return;
-      }
-
-      setIsPreloadingTemplate(true);
-      setTemplatePreloadError(null);
-      setActiveTemplateId(normalizedTemplateId);
-
-      try {
-        const template = await getTemplateById(normalizedTemplateId);
-        setActiveExercisesWithRef(
-          template.exercises.map((entry) => createExerciseBlock(entry.exercise, entry.rest_seconds))
-        );
-        setPreloadedTemplateId(template.id);
-        applySuggestedWorkoutTitle(template.name);
-      } catch (error) {
-        setTemplatePreloadError(getErrorMessage(error));
-      } finally {
-        setIsPreloadingTemplate(false);
-      }
-    },
-    [applySuggestedWorkoutTitle, preloadedTemplateId, setActiveExercisesWithRef, setActiveTemplateId]
-  );
-
-  const preloadFromPastWorkout = useCallback(
-    async (workoutId: string, force = false) => {
-      const normalizedWorkoutId = workoutId.trim();
-
-      if (!normalizedWorkoutId) {
-        return;
-      }
-
-      if (!force && preloadedCopyWorkoutId === normalizedWorkoutId) {
-        return;
-      }
-
-      setIsPreloadingCopyWorkout(true);
-      setCopyWorkoutPreloadError(null);
-
-      try {
-        const details = await getWorkoutDetails(normalizedWorkoutId);
-
-        const uniqueExerciseIds = [...new Set(details.exercises.map((entry) => entry.exercise_id).filter(Boolean))];
-        const catalogRows = uniqueExerciseIds.length > 0 ? await getExercisesByIds(uniqueExerciseIds) : [];
-        const catalogById = await adoptForeignCustomExercises(catalogRows, uniqueExerciseIds);
-
-        const blocks = details.exercises
-          .filter((entry) => catalogById.has(entry.exercise_id))
-          .map((entry) => {
-            const exerciseRow = catalogById.get(entry.exercise_id)!;
-            const seeds: CopySetSeed[] = entry.sets.map((setItem) => ({
-              setType: setItem.set_type,
-              weight: setItem.weight,
-              reps: setItem.reps,
-              rir: setItem.rir,
-              side: setItem.side,
-            }));
-
-            return createExerciseBlockFromSets(exerciseRow, seeds, {
-              defaultRestSeconds: entry.rest_time ?? undefined,
-              notes: getCopiedExerciseNotes(entry.exercise_id, exerciseRow, entry.notes),
-            });
-          });
-
-        setActiveExercisesWithRef(blocks);
-        setPreloadedCopyWorkoutId(normalizedWorkoutId);
-        applySuggestedWorkoutTitle(details.name);
-      } catch (error) {
-        setCopyWorkoutPreloadError(getErrorMessage(error));
-      } finally {
-        setIsPreloadingCopyWorkout(false);
-      }
-    },
-    [applySuggestedWorkoutTitle, preloadedCopyWorkoutId, setActiveExercisesWithRef]
-  );
-
-  useEffect(() => {
-    // The query string survives a browser refresh, so preloading here would
-    // overwrite the draft that was just restored. Wait for recovery to settle
-    // and stand down whenever it produced a workout.
-    if (isDraftRecoveryPending || didRestoreDraft) {
-      return;
-    }
-
-    if (routeCopyFromWorkoutId) {
-      void preloadFromPastWorkout(routeCopyFromWorkoutId);
-      return;
-    }
-
-    if (routeTemplateId) {
-      void preloadTemplate(routeTemplateId);
-    }
-  }, [
-    didRestoreDraft,
+  const preload = useWorkoutPreload({
+    templateId: routeTemplateId,
+    copyFromWorkoutId: routeCopyFromWorkoutId,
     isDraftRecoveryPending,
-    preloadFromPastWorkout,
-    preloadTemplate,
-    routeCopyFromWorkoutId,
-    routeTemplateId,
-  ]);
+    didRestoreDraft,
+    enabled: !isDiscardingWorkout,
+    onTemplateSelected: setActiveTemplateId,
+    onLoaded: (exercises, title) => {
+      setActiveExercisesWithRef(exercises);
+      applySuggestedWorkoutTitle(title);
+    },
+  });
 
   const openExerciseStatsModal = useCallback(
     (exercise: ExerciseRow) => {
@@ -550,53 +424,6 @@ export default function ActiveWorkout() {
     },
     []
   );
-
-  async function handleCreateExercise() {
-    const normalizedName = sanitizeText(newExerciseName, {
-      maxLength: INPUT_LIMITS.nameMax,
-      allowEmpty: false,
-    });
-
-    if (!normalizedName) {
-      showAlert(showToast, t('validation.title'), t('validation.exerciseNameRequired'), 'error');
-      return;
-    }
-
-    if (!newExerciseMuscleGroup) {
-      showAlert(showToast, t('validation.title'), t('validation.selectMuscleGroup'), 'error');
-      return;
-    }
-
-    if (!newExerciseEquipment) {
-      showAlert(showToast, t('validation.title'), t('validation.selectEquipment'), 'error');
-      return;
-    }
-
-    setIsCreatingExercise(true);
-
-    try {
-      const createdExercise = await createExercise({
-        name: normalizedName,
-        muscleGroup: newExerciseMuscleGroup,
-        equipment: newExerciseEquipment,
-      });
-
-      setNewExerciseName('');
-      setNewExerciseMuscleGroup(null);
-      setNewExerciseEquipment(null);
-      setCreateExerciseVisible(false);
-
-      exerciseCatalogByFilterRef.current.clear();
-      const muscleParam = (selectedMuscleFilter === 'recent' || selectedMuscleFilter === 'custom') ? 'all' : selectedMuscleFilter;
-      await loadExercises({ muscle: muscleParam, equipment: selectedEquipmentFilter }, true);
-      addExercise(createdExercise);
-      setExercisePickerVisible(false);
-    } catch (error) {
-      showAlert(showToast, t('exercise.errors.create'), getErrorMessage(error), 'error');
-    } finally {
-      setIsCreatingExercise(false);
-    }
-  }
 
   const openFinishModal = useCallback(() => {
     if (isSubmitting) {
@@ -638,7 +465,7 @@ export default function ActiveWorkout() {
       const result = await completeWorkout({
         name: normalizedWorkoutName,
         notes: null,
-        templateId: activeTemplateId ?? routeTemplateId ?? null,
+        templateId: activeTemplateId,
         exerciseRestSecondsByExerciseId: getExerciseRestSecondsByExerciseId(),
         notesByExerciseId: finishPreview.notesByExerciseId,
         startTime,
@@ -698,8 +525,9 @@ export default function ActiveWorkout() {
       }
 
       router.replace('/(tabs)/workout' as any);
-    } finally {
+    } catch (error) {
       setIsDiscardingWorkout(false);
+      throw error;
     }
   }, [
     clearDraft,
@@ -727,12 +555,6 @@ export default function ActiveWorkout() {
   const routePreloadLabel = routeCopyFromWorkoutId
     ? t('workout.routeCopyLabel')
     : t('workout.routeTemplateLabel');
-  const isPreloadingRoute = routeCopyFromWorkoutId
-    ? isPreloadingCopyWorkout
-    : isPreloadingTemplate;
-  const routePreloadError = routeCopyFromWorkoutId
-    ? copyWorkoutPreloadError
-    : templatePreloadError;
 
   const getExerciseEquipmentLabel = (exercise: ExerciseRow): string => {
     const equipmentKey = getEquipmentTranslationKey(exercise.equipment);
@@ -836,25 +658,23 @@ export default function ActiveWorkout() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
-          {isPreloadingRoute && activeExercises.length === 0 ? (
+          {preload.isLoading && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <ActivityIndicator size="small" color={palette.accent} />
               <Text style={styles.statusTitle}>{t('workout.loadingRoute', { label: routePreloadLabel })}</Text>
               <Text style={styles.statusSubtitle}>{t('workout.loadingRouteDescription')}</Text>
             </View>
-          ) : routePreloadError && activeExercises.length === 0 ? (
+          ) : preload.error && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <Text style={styles.statusTitle}>{t('workout.unableToLoadRoute', { label: routePreloadLabel })}</Text>
-              <Text style={styles.statusSubtitle}>{routePreloadError}</Text>
-              {routeTemplateId ? (
+              <Text style={styles.statusSubtitle}>{preload.error}</Text>
+              {preload.canRetry ? (
                 <TouchableOpacity
                   style={styles.statusRetryButton}
                   activeOpacity={ACTIVE_OPACITY}
                   accessibilityRole="button"
                   accessibilityLabel={t('common.retry')}
-                  onPress={() => {
-                    void preloadTemplate(routeTemplateId, true);
-                  }}
+                  onPress={preload.retry}
                 >
                   <Text style={styles.statusRetryButtonText}>{t('common.retry')}</Text>
                 </TouchableOpacity>
@@ -1530,96 +1350,19 @@ export default function ActiveWorkout() {
         </SafeAreaView>
       </DismissibleBottomSheet>
 
-      <DismissibleBottomSheet
+      <CustomExerciseSheet
         visible={createExerciseVisible}
         onClose={() => setCreateExerciseVisible(false)}
+        variant="active"
         sheetStyle={styles.trainingSheet}
-        scrollable
-      >
-            <Text style={styles.modalTitle}>{t('workout.createExercise')}</Text>
-
-            <TextInput
-              accessibilityLabel={t('accessibility.newExerciseName', { defaultValue: 'New exercise name' })}
-              value={newExerciseName}
-              onChangeText={(value) => setNewExerciseName(value.substring(0, INPUT_LIMITS.nameMax))}
-              style={styles.modalInput}
-              placeholder={t('workout.name')}
-              placeholderTextColor={palette.textMuted}
-              autoCapitalize="words"
-              maxLength={INPUT_LIMITS.nameMax}
-            />
-
-            <Text style={styles.modalOptionLabel}>{t('workout.muscleGroup')}</Text>
-            <View style={styles.modalOptionGrid}>
-              {EXERCISE_MUSCLE_OPTIONS.map((muscleKey) => {
-                const isSelected = newExerciseMuscleGroup === muscleKey;
-
-                return (
-                  <TouchableOpacity
-                    key={muscleKey}
-                    style={[styles.modalOptionChip, isSelected && styles.modalOptionChipSelected]}
-                    activeOpacity={ACTIVE_OPACITY}
-                    onPress={() => setNewExerciseMuscleGroup(muscleKey)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                  >
-                    <Text style={[styles.modalOptionChipText, isSelected && styles.modalOptionChipTextSelected]}>
-                      {t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <Text style={styles.modalOptionLabel}>{t('workout.equipment')}</Text>
-            <View style={styles.modalOptionGrid}>
-              {EXERCISE_EQUIPMENT_OPTIONS.map((equipmentKey) => {
-                const isSelected = newExerciseEquipment === equipmentKey;
-
-                return (
-                  <TouchableOpacity
-                    key={equipmentKey}
-                    style={[styles.modalOptionChip, isSelected && styles.modalOptionChipSelected]}
-                    activeOpacity={ACTIVE_OPACITY}
-                    onPress={() => setNewExerciseEquipment(equipmentKey)}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                  >
-                    <Text style={[styles.modalOptionChipText, isSelected && styles.modalOptionChipTextSelected]}>
-                      {t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.modalButtonRow}>
-              <TouchableOpacity
-                style={styles.modalCancelButton}
-                onPress={() => setCreateExerciseVisible(false)}
-                activeOpacity={ACTIVE_OPACITY}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.cancel')}
-              >
-                <Text style={styles.modalCancelButtonText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modalCreateButton, isCreatingExercise && styles.modalCreateButtonDisabled]}
-                onPress={() => void handleCreateExercise()}
-                activeOpacity={ACTIVE_OPACITY}
-                disabled={isCreatingExercise}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.create')}
-              >
-                {isCreatingExercise ? (
-                  <ActivityIndicator size="small" color={palette.bgPrimary} />
-                ) : (
-                  <Text style={styles.modalCreateButtonText}>{t('common.create')}</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-      </DismissibleBottomSheet>
+        onCreated={async exercise => {
+          exerciseCatalogByFilterRef.current.clear();
+          const muscle = selectedMuscleFilter === 'recent' || selectedMuscleFilter === 'custom' ? 'all' : selectedMuscleFilter;
+          await loadExercises({ muscle, equipment: selectedEquipmentFilter }, true);
+          addExercise(exercise);
+          setExercisePickerVisible(false);
+        }}
+      />
 
       <WorkoutSummary
         visible={isSummaryVisible && finishSummary !== null}
@@ -2398,35 +2141,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.35,
     marginBottom: 6,
     marginLeft: 2,
-  },
-  modalOptionGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    columnGap: 8,
-    rowGap: 8,
-    marginBottom: 12,
-  },
-  modalOptionChip: {
-    minHeight: 34,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-    borderColor: palette.chipBorder,
-    backgroundColor: palette.inputFill,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
-  },
-  modalOptionChipSelected: {
-    borderColor: palette.accent,
-    backgroundColor: palette.chipFillSelected,
-  },
-  modalOptionChipText: {
-    color: palette.chipText,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  modalOptionChipTextSelected: {
-    color: palette.chipTextSelected,
   },
   modalButtonRow: {
     flexDirection: 'row',

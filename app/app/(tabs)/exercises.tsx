@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useState, useDeferredValue, useTransition } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect } from 'expo-router';
@@ -17,23 +18,15 @@ import { Chip } from '@/components/ui/Chip';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import {
-  EXERCISE_EQUIPMENT_OPTIONS,
-  EXERCISE_EQUIPMENT_TRANSLATION_KEY,
-  EXERCISE_MUSCLE_OPTIONS,
-  EXERCISE_MUSCLE_TRANSLATION_KEY,
-  type ExerciseEquipmentKey,
-  type ExerciseMuscleKey,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import type { Tables } from '@/types/database';
-import { createExercise, getExercisesCatalog, getRecentExerciseIds } from '@/services/exerciseCatalogService';
-import { getErrorMessage } from '@/services/workoutService';
-import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
+import { getExercisesCatalog, getRecentExerciseIds } from '@/services/exerciseCatalogService';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 import { getCatalogMuscleLabel, projectExerciseCatalog } from '@/utils/exerciseSearch';
-import { DismissibleBottomSheet } from '@/components/common/DismissibleBottomSheet';
+import { CustomExerciseSheet } from '@/components/common/CustomExerciseSheet';
 import { ExerciseThumbnail } from '@/components/common/ExerciseThumbnail';
 import { showAlert } from '@/utils/showAlert';
 
@@ -55,10 +48,6 @@ export default function ExercisesScreen() {
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isCreateModalVisible, setIsCreateModalVisible] = useState(false);
-  const [isCreatingExercise, setIsCreatingExercise] = useState(false);
-  const [exerciseNameInput, setExerciseNameInput] = useState('');
-  const [selectedMuscleKey, setSelectedMuscleKey] = useState<ExerciseMuscleKey | null>(null);
-  const [selectedEquipmentKey, setSelectedEquipmentKey] = useState<ExerciseEquipmentKey | null>(null);
   const [animationEpoch, setAnimationEpoch] = useState(0);
 
   useFocusEffect(
@@ -85,49 +74,6 @@ export default function ExercisesScreen() {
   useEffect(() => {
     void loadExercises();
   }, [loadExercises]);
-
-  async function handleCreateExercise() {
-    const normalizedName = sanitizeText(exerciseNameInput, {
-      maxLength: INPUT_LIMITS.nameMax,
-      allowEmpty: false,
-    });
-
-    if (!normalizedName) {
-      showAlert(showToast, t('validation.title'), t('validation.exerciseNameRequired'), 'error');
-      return;
-    }
-
-    if (!selectedMuscleKey) {
-      showAlert(showToast, t('validation.title'), t('validation.selectMuscleGroup'), 'error');
-      return;
-    }
-
-    if (!selectedEquipmentKey) {
-      showAlert(showToast, t('validation.title'), t('validation.selectEquipment'), 'error');
-      return;
-    }
-
-    setIsCreatingExercise(true);
-
-    try {
-      await createExercise({
-        name: normalizedName,
-        muscleGroup: selectedMuscleKey,
-        equipment: selectedEquipmentKey,
-      });
-
-      setExerciseNameInput('');
-      setSelectedMuscleKey(null);
-      setSelectedEquipmentKey(null);
-      setIsCreateModalVisible(false);
-      await loadExercises();
-      showAlert(showToast, t('exercise.success.createdTitle'), t('exercise.success.createdDescription'));
-    } catch (error) {
-      showAlert(showToast, t('exercise.errors.create'), getErrorMessage(error), 'error');
-    } finally {
-      setIsCreatingExercise(false);
-    }
-  }
 
   const visibleSections = useMemo(() => projectExerciseCatalog(exercises, {
     language,
@@ -254,90 +200,14 @@ export default function ExercisesScreen() {
         )}
       />
 
-      <DismissibleBottomSheet
+      <CustomExerciseSheet
         visible={isCreateModalVisible}
         onClose={() => setIsCreateModalVisible(false)}
-      >
-            <Text style={styles.modalTitle}>{t('workout.createExercise')}</Text>
-
-            <TextInput
-              accessibilityLabel={t('accessibility.exerciseName', { defaultValue: 'Exercise name' })}
-              value={exerciseNameInput}
-              onChangeText={(value) => setExerciseNameInput(value.substring(0, INPUT_LIMITS.nameMax))}
-              placeholder={t('workout.name')}
-              placeholderTextColor={palette.textMuted}
-              style={styles.modalInput}
-              autoCapitalize="words"
-              maxLength={INPUT_LIMITS.nameMax}
-            />
-            <Text style={styles.modalSectionTitle}>{t('workout.muscleGroup')}</Text>
-            <View style={styles.muscleGrid}>
-              {EXERCISE_MUSCLE_OPTIONS.map((muscleKey) => {
-                const isSelected = selectedMuscleKey === muscleKey;
-                return (
-                  <TouchableOpacity
-                    key={muscleKey}
-                    style={[styles.muscleChip, isSelected && styles.muscleChipSelected]}
-                    onPress={() => setSelectedMuscleKey(muscleKey)}
-                    activeOpacity={ACTIVE_OPACITY}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                  >
-                    <Text style={[styles.muscleChipText, isSelected && styles.muscleChipTextSelected]}>
-                      {t(EXERCISE_MUSCLE_TRANSLATION_KEY[muscleKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-            <Text style={styles.modalSectionTitle}>{t('workout.equipment')}</Text>
-            <View style={styles.muscleGrid}>
-              {EXERCISE_EQUIPMENT_OPTIONS.map((equipmentKey) => {
-                const isSelected = selectedEquipmentKey === equipmentKey;
-                return (
-                  <TouchableOpacity
-                    key={equipmentKey}
-                    style={[styles.muscleChip, isSelected && styles.muscleChipSelected]}
-                    onPress={() => setSelectedEquipmentKey(equipmentKey)}
-                    activeOpacity={ACTIVE_OPACITY}
-                    accessibilityRole="button"
-                    accessibilityLabel={t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                  >
-                    <Text style={[styles.muscleChipText, isSelected && styles.muscleChipTextSelected]}>
-                      {t(EXERCISE_EQUIPMENT_TRANSLATION_KEY[equipmentKey])}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-
-            <View style={styles.modalButtonRow}>
-              <TouchableOpacity
-                style={styles.modalCancelButton}
-                onPress={() => setIsCreateModalVisible(false)}
-                activeOpacity={ACTIVE_OPACITY}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.cancel')}
-              >
-                <Text style={styles.modalCancelButtonText}>{t('common.cancel')}</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.modalCreateButton, isCreatingExercise && styles.modalCreateButtonDisabled]}
-                onPress={() => void handleCreateExercise()}
-                activeOpacity={ACTIVE_OPACITY}
-                disabled={isCreatingExercise}
-                accessibilityRole="button"
-                accessibilityLabel={t('common.create')}
-              >
-                {isCreatingExercise ? (
-                  <ActivityIndicator size="small" color={palette.textPrimary} />
-                ) : (
-                  <Text style={styles.modalCreateButtonText}>{t('common.create')}</Text>
-                )}
-              </TouchableOpacity>
-            </View>
-      </DismissibleBottomSheet>
+        onCreated={async () => {
+          await loadExercises();
+          showAlert(showToast, t('exercise.success.createdTitle'), t('exercise.success.createdDescription'));
+        }}
+      />
     </View>
   );
 }
@@ -555,104 +425,10 @@ const styles = StyleSheet.create({
     backgroundColor: palette.borderStrong,
     marginBottom: 12,
   },
-  modalTitle: {
-    color: palette.textPrimary,
-    fontSize: 20,
-    fontWeight: '800',
-    marginBottom: 14,
-  },
-  modalSectionTitle: {
-    color: palette.textSecondary,
-    fontSize: 13,
-    fontWeight: '700',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-    marginTop: 4,
-    marginLeft: 2,
-  },
-  muscleGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 16,
-  },
-  muscleChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: Radius.button,
-    borderWidth: 1,
-    borderColor: palette.inputBorder,
-    backgroundColor: palette.inputBackground,
-  },
-  muscleChipSelected: {
-    borderColor: palette.accent,
-    backgroundColor: `${palette.accent}1F`,
-  },
   muscleColorDot: {
     width: 8,
     height: 8,
     borderRadius: 4,
     marginRight: 8,
-  },
-  muscleChipText: {
-    color: palette.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  muscleChipTextSelected: {
-    color: palette.accent,
-    fontWeight: '700',
-  },
-  modalInput: {
-    backgroundColor: palette.inputBackground,
-    borderWidth: 1,
-    borderColor: palette.inputBorder,
-    color: palette.textPrimary,
-    borderRadius: Radius.card,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    marginBottom: 10,
-    fontSize: 15,
-    fontWeight: '500',
-  },
-  modalButtonRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    columnGap: 10,
-    marginTop: 6,
-  },
-  modalCancelButton: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: palette.inputBorder,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.bgPrimary,
-  },
-  modalCancelButtonText: {
-    color: palette.textSecondary,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  modalCreateButton: {
-    flex: 1,
-    minHeight: 46,
-    borderRadius: Radius.card,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.accent,
-  },
-  modalCreateButtonDisabled: {
-    opacity: 0.75,
-  },
-  modalCreateButtonText: {
-    color: palette.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
   },
 });

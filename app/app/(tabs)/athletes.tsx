@@ -4,7 +4,6 @@ import { router } from 'expo-router';
 import {
   ActivityIndicator,
   Image,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,9 +13,7 @@ import {
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useWorkoutContext } from '@/context/WorkoutContext';
-import { getTabBarHeight, MINIMIZED_WORKOUT_BAR_HEIGHT, MINIMIZED_WORKOUT_BAR_GAP } from '@/constants/tabBar';
+import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
 import { BackButton } from '@/components/common/BackButton';
@@ -62,10 +59,7 @@ function openPublicProfile(userId: string) {
 
 export default function AthletesScreen() {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const { hasActiveWorkout } = useWorkoutContext();
-  const bottomPadding = 28 + (Platform.OS === 'web' ? getTabBarHeight(true, insets.bottom) : 0)
-    + (hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0);
+  const bottomPadding = 28 + useBottomNavigationInset();
   const { showToast } = useAppToast();
   const [query, setQuery] = useState('');
   const [athletes, setAthletes] = useState<SocialSearchResult[]>([]);

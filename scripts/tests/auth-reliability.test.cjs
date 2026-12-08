@@ -120,7 +120,7 @@ test('profile reads coalesce by account and never wait for metadata writes', asy
     'expo-image-picker': {},
     '@/services/authSessionStore': { onAuthAccountChange(listener) { accountChanged = listener; } },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id }), getAuthenticatedUserOrThrow: async () => ({ id }) },
-    '@/services/workoutService': { getAuthenticatedUserOrThrow: async () => ({ id }) },
+
     '@/services/supabase': { supabase: { auth: { updateUser: async () => { updates++; await new Promise(() => {}); } }, from: table => {
       if (table === 'profiles') reads++;
       return { select() { return this; }, eq(_, value) { this.id = value; return this; }, async maybeSingle() { await response.promise; return { data: rows[this.id], error: null }; } };

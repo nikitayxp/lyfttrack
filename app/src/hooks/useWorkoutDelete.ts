@@ -1,9 +1,10 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useState } from 'react';
 import { DeviceEventEmitter } from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useAppToast } from '@/context/ToastContext';
 import { confirmAction } from '@/utils/confirmAction';
-import { deleteWorkout, getErrorMessage } from '@/services/workoutService';
+import { deleteWorkout } from '@/services/workoutService';
 
 export const WORKOUT_DELETED_EVENT = 'lyfttrack:workout-deleted';
 

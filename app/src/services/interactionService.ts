@@ -1,7 +1,7 @@
+import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 import { supabase } from '@/services/supabase';
-import { getAuthenticatedUserOrThrow } from '@/services/workoutService';
 import type { Tables, TablesInsert } from '@/types/database';
-import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
+import { normalizeOptionalId, INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 
 export type WorkoutLikeRow = Tables<'workout_likes'>;
 export type WorkoutCommentRow = Tables<'workout_comments'>;
@@ -18,15 +18,6 @@ export type ToggleLikeResult = {
   workoutId: string;
   liked: boolean;
 };
-
-function normalizeOptionalId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
 
 function normalizeCommentContent(value: string): string {
   const trimmed = sanitizeText(value, {

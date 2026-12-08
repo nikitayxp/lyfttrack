@@ -1,3 +1,4 @@
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -13,7 +14,6 @@ import { WorkoutActionsMenu, type WorkoutMenuAction } from '@/components/workout
 import { usePreferences } from '@/context/PreferencesContext';
 import { useAppToast } from '@/context/ToastContext';
 import { useWorkoutShare } from '@/hooks/useWorkoutShare';
-import type { WorkoutFeedItem } from '@/services/workoutService';
 import { formatRelativeTime } from '@/utils/dateUtils';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 

@@ -89,7 +89,7 @@ async function setup(t) {
   const service = loadSource({
     '@/services/supabase': { supabase },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: currentUser }) },
-    '@/services/workoutService': { normalizeSetType: type => type?.trim().toLowerCase() === 'warmup' ? 'warmup' : 'normal' },
+    '@/services/workoutSession.types': { normalizeSetType: type => type?.trim().toLowerCase() === 'warmup' ? 'warmup' : 'normal' },
   })('app/src/services/statsService.ts');
   return { db, calls, service, async switchUser(id) { currentUser = id; await db.exec(`set test.user_id='${id}'`); } };
 }
@@ -145,7 +145,7 @@ test('exercise summary failures reject without downloading raw sets or treating 
   const service = loadSource({
     '@/services/supabase': { supabase: { rpc: async () => ({ data: null, error: { message: 'Offline summary' } }), from() { rawReads++; throw new Error('Unexpected raw-set read'); } } },
     '@/services/authUserService': { getSessionUserOrThrow: async () => ({ id: owner }) },
-    '@/services/workoutService': { normalizeSetType: value => value },
+    '@/services/workoutSession.types': { normalizeSetType: value => value },
   })('app/src/services/statsService.ts');
   await assert.rejects(service.getExerciseStats(exercise), /Offline summary/);
   await assert.rejects(service.getExerciseStats('   '), /Exercise id is required/);

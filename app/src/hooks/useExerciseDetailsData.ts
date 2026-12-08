@@ -1,3 +1,4 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   getExerciseStats,
@@ -6,7 +7,6 @@ import {
   type ExerciseProgressPoint,
   type ExerciseWorkoutHistoryEntry,
 } from '@/services/statsService';
-import { getErrorMessage } from '@/services/workoutService';
 
 const PAGE_SIZE = 20;
 

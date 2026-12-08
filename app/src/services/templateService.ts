@@ -1,9 +1,9 @@
+import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 import { router } from 'expo-router';
 import { supabase } from '@/services/supabase';
-import { getAuthenticatedUserOrThrow } from '@/services/workoutService';
 import type { Tables, Json } from '@/types/database';
 import { completePendingMutation, getPendingMutation } from '@/services/pendingMutationService';
-import { INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
+import { normalizeOptionalId, INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import type { ExerciseNameSource } from '@/utils/exerciseLocalization';
 
 export type WorkoutTemplateRow = Tables<'workout_templates'>;
@@ -39,15 +39,6 @@ export type TemplateExerciseSaveInput = {
   exerciseId: string;
   restSeconds?: number | null;
 };
-
-function normalizeOptionalId(value: string | null | undefined): string | null {
-  if (!value) {
-    return null;
-  }
-
-  const trimmed = value.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
 
 function normalizeTemplateName(value: string): string {
   const normalized = sanitizeText(value, {

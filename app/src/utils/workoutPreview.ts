@@ -1,4 +1,4 @@
-import type { WorkoutFeedExerciseGroup } from '@/services/workoutService';
+import type { WorkoutFeedExerciseGroup } from '@/services/workoutCardReadModel';
 import { getLocalizedExerciseName } from '@/utils/exerciseLocalization';
 
 export function summarizeExercisePreview(

@@ -1,6 +1,7 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { getErrorMessage, getUserWorkouts, getUserWorkoutRecordCounts } from '@/services/workoutService';
-import type { WorkoutFeedItem } from '@/services/workoutService';
+import { getUserWorkouts, getUserWorkoutRecordCounts } from '@/services/workoutService';
 
 const HISTORY_PAGE_SIZE = 20;
 type PageMode = 'reset' | 'append';

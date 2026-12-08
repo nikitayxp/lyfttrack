@@ -22,3 +22,9 @@ export function getTabBarBottomPadding(isWeb: boolean, safeAreaBottom: number): 
 export function getTabBarHeight(isWeb: boolean, safeAreaBottom: number): number {
   return TAB_BAR_ROW_HEIGHT + getTabBarBottomPadding(isWeb, safeAreaBottom);
 }
+
+export function getBottomNavigationInset(isWeb: boolean, hasActiveWorkout: boolean, nativeTabInset?: number): number {
+  const tabBarHeight = isWeb || nativeTabInset !== undefined ? getTabBarHeight(isWeb, nativeTabInset ?? 0) : 0;
+  const workoutBarHeight = hasActiveWorkout ? MINIMIZED_WORKOUT_BAR_HEIGHT + MINIMIZED_WORKOUT_BAR_GAP : 0;
+  return tabBarHeight + workoutBarHeight;
+}

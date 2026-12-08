@@ -1,8 +1,8 @@
+import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { subscribeAuthSession } from '@/services/authSessionStore';
 import { addComment, getCurrentCommentAuthorProfile, getWorkoutComments } from '@/services/interactionService';
 import type { CommentAuthorProfile, WorkoutCommentWithProfile } from '@/services/interactionService';
-import { getErrorMessage } from '@/services/workoutService';
 
 const PAGE_SIZE = 50;
 

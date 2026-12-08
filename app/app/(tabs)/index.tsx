@@ -1,3 +1,5 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
 import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
@@ -17,11 +19,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
-import {
-  getErrorMessage,
-  getFeedWorkoutPage,
-  type WorkoutFeedItem,
-} from '@/services/workoutService';
+import { getFeedWorkoutPage } from '@/services/workoutService';
 import { WORKOUTS_IMPORTED_EVENT } from '@/services/import/importEvents';
 import { EmptyState } from '@/components/common/EmptyState';
 import { FeedCommentsModal } from '@/components/feed/FeedCommentsModal';

@@ -1,3 +1,5 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutFeedItem } from '@/services/workoutCardReadModel';
 import { useProfileWorkoutHistory } from '@/hooks/useProfileWorkoutHistory';
 import { useWorkoutComments } from '@/hooks/useWorkoutComments';
 import { useWorkoutLikes } from '@/hooks/useWorkoutLikes';
@@ -31,12 +33,7 @@ import { addWeight, getWeightHistory, parseBodyWeightInput, type BodyMeasurement
 import { getAllTimePRs, type AllTimePR } from '@/services/statsService';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { HistoryJumpBar } from '@/components/history/HistoryJumpBar';
-import {
-  getErrorMessage,
-  getUserWorkoutMonthBuckets,
-  type WorkoutFeedItem,
-  type WorkoutMonthBucket,
-} from '@/services/workoutService';
+import { getUserWorkoutMonthBuckets, type WorkoutMonthBucket } from '@/services/workoutService';
 import { useAppToast } from '@/context/ToastContext';
 import { useWorkoutContext } from '@/context/WorkoutContext';
 import { useWorkoutDelete, WORKOUT_DELETED_EVENT } from '@/hooks/useWorkoutDelete';

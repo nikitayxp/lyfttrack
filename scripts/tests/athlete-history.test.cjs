@@ -11,9 +11,9 @@ async function setup(t) {
   const requests = [];
   const load = createSourceLoader({
     '@/services/profileService': { getPublicProfileById: async id => ({ id, username: id, visibility: 'public' }) },
+    '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/services/workoutService': {
       getUserWorkoutMonthBuckets: async () => [],
-      getErrorMessage: error => error.message,
       getUserWorkouts: (id, page, size, filter) => {
         const pending = deferred(); requests.push({ id, page, size, filter, ...pending }); return pending.promise;
       },

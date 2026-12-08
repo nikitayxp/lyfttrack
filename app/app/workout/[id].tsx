@@ -1,3 +1,5 @@
+import { getErrorMessage } from '@/services/serviceErrors';
+import type { WorkoutSetType } from '@/services/workoutSession.types';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -27,13 +29,7 @@ import { usePreferences } from '@/context/PreferencesContext';
 import { useAppToast } from '@/context/ToastContext';
 import { useWorkoutDelete } from '@/hooks/useWorkoutDelete';
 import { useWorkoutShare } from '@/hooks/useWorkoutShare';
-import {
-
-  getErrorMessage,
-  getWorkoutDetails,
-  type WorkoutDetails,
-  type WorkoutSetType,
-} from '@/services/workoutService';
+import { getWorkoutDetails, type WorkoutDetails } from '@/services/workoutService';
 import {
   getEquipmentTranslationKey,
   getExerciseMuscleTranslationKey,

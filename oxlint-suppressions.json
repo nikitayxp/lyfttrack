@@ -1217,12 +1217,6 @@
     "import/consistent-type-specifier-style": {
       "count": 3
     },
-    "import/no-namespace": {
-      "count": 1
-    },
-    "no-console": {
-      "count": 3
-    },
     "quality/no-conditional-empty-object-spread": {
       "count": 1
     },
@@ -1239,7 +1233,7 @@
       "count": 5
     },
     "typescript/no-unsafe-argument": {
-      "count": 13
+      "count": 9
     },
     "typescript/no-unsafe-assignment": {
       "count": 2

@@ -206,7 +206,8 @@ test('native Google login consumes its browser return and concurrent starts shar
     '@react-native-async-storage/async-storage': storage,
     'react-native': { Platform: { OS: 'ios' } },
     'expo-web-browser': { openAuthSessionAsync: async () => { browsers++; return browser.promise; } },
-    '@/services/supabase': { getGoogleOAuthRedirectTo: () => 'lyfttrack://callback', beginOAuthSignIn: async () => { starts++; return { data: { url: 'https://provider.test' }, error: null }; }, supabase: { auth: {
+    '@/services/authRedirects': { getGoogleOAuthRedirectTo: () => 'lyfttrack://callback' },
+    '@/services/supabase': { beginOAuthSignIn: async () => { starts++; return { data: { url: 'https://provider.test' }, error: null }; }, supabase: { auth: {
       exchangeCodeForSession: async code => { codes.push(code); return { data: { session: { user: { id: 'a' } } }, error: null }; },
       getSession: async () => ({ data: { session: { user: { id: 'a' } } }, error: null }),
     } } },
@@ -250,7 +251,8 @@ test('native cancelled Google sessions reject and can be retried', async () => {
     '@react-native-async-storage/async-storage': memoryStorage(),
     'react-native': { Platform: { OS: 'ios' } },
     'expo-web-browser': { openAuthSessionAsync: async () => { calls++; return { type: 'cancel' }; } },
-    '@/services/supabase': { getGoogleOAuthRedirectTo: () => 'lyfttrack://callback', beginOAuthSignIn: async () => ({ data: { url: 'https://provider.test' }, error: null }), supabase: { auth: {} } },
+    '@/services/authRedirects': { getGoogleOAuthRedirectTo: () => 'lyfttrack://callback' },
+    '@/services/supabase': { beginOAuthSignIn: async () => ({ data: { url: 'https://provider.test' }, error: null }), supabase: { auth: {} } },
   })('app/src/services/authService.ts');
   await assert.rejects(service.startGoogleOAuth(), /oauth-cancelled/);
   await assert.rejects(service.startGoogleOAuth(), /oauth-cancelled/);

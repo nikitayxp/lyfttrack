@@ -181,9 +181,6 @@
     "import/consistent-type-specifier-style": {
       "count": 1
     },
-    "react/set-state-in-effect": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
       "count": 1
     },

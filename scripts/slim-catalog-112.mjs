@@ -20,7 +20,6 @@ const OUT_DIR = join(ROOT, 'tmp');
 const OUT_SQL = join(ROOT, 'supabase', 'seeds', 'hevy_slim_catalog_112.sql');
 const OUT_REPORT = join(OUT_DIR, 'hevy-slim-report.json');
 const REVIEW = join(OUT_DIR, 'hevy-catalog-review.json');
-const MIG = join(ROOT, 'supabase', 'migrations', '20260803170000_exercise_listed.sql');
 
 const PERSONAL = new Set(
   [
@@ -102,7 +101,7 @@ function loadCatalog() {
   );
   const proc = spawnSync(
     'npx',
-    ['supabase', 'db', 'query', '--linked', '-f', tmpSql, '--output-format', 'json'],
+    ['supabase', 'db', 'query', '--linked', '--read-only', '-f', tmpSql, '--output-format', 'json'],
     { cwd: ROOT, encoding: 'utf8', shell: true }
   );
   if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout || 'db query failed');
@@ -184,16 +183,8 @@ function stripEquip(label) {
   return label.replace(/\([^)]*\)/g, ' ');
 }
 
-function main() {
-  const apply = process.argv.includes('--apply');
-  spawnSync('npx', ['supabase', 'db', 'query', '--linked', '-f', MIG], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    shell: true,
-  });
-
-  const catalog = loadCatalog();
-  const hevy = loadHevyUsage();
+export function buildSlimCatalog(rows, hevy) {
+  const catalog = rows.map(row => ({ ...row }));
   const byExact = indexCatalogNames(catalog);
   const usageById = new Map();
 
@@ -302,38 +293,42 @@ function main() {
   lines.push(`update public.exercises set listed = true where is_custom = true;`);
   lines.push('commit;');
 
-  mkdirSync(dirname(OUT_SQL), { recursive: true });
-  writeFileSync(OUT_SQL, lines.join('\n'), 'utf8');
-  writeFileSync(
-    OUT_REPORT,
-    JSON.stringify(
-      {
-        publicTotal: catalog.length,
-        listedCount: listedIds.size,
-        unlistedCount: catalog.length - listedIds.size,
-        listed: decisions.filter((d) => d.listed).map((d) => ({ name_en: d.name_en, reason: d.reason })),
-        sampleUnlisted: decisions.filter((d) => !d.listed).slice(0, 40),
-      },
-      null,
-      2
-    ),
-    'utf8'
-  );
-
-  console.log(`Public: ${catalog.length}`);
-  console.log(`Listed (picker): ${listedIds.size}`);
-  console.log(`Unlisted (aliases/history): ${catalog.length - listedIds.size}`);
-  console.log(`Wrote ${OUT_SQL}`);
-  console.log('Listed sample:');
-  for (const d of decisions.filter((x) => x.listed).slice(0, 25)) {
-    console.log(`  ✓ ${d.name_en}`);
+  const report = {
+    publicTotal: catalog.length,
+    listedCount: listedIds.size,
+    unlistedCount: catalog.length - listedIds.size,
+    listed: decisions.filter((d) => d.listed).map((d) => ({ name_en: d.name_en, reason: d.reason })),
+    sampleUnlisted: decisions.filter((d) => !d.listed).slice(0, 40),
+  };
+  const warnings = [];
+  if (!(listedIds.size > 30 && listedIds.size < 200)) {
+    warnings.push('listed count should be slim but non-empty');
   }
-
-  console.assert(listedIds.size > 30 && listedIds.size < 200, 'listed count should be slim but non-empty');
   const seatedPress = decisions.find((d) => d.name_en === 'Seated Press (Dumbbell)');
   const seatedShoulder = decisions.find((d) => d.name_en === 'Seated Shoulder Press (Dumbbell)');
-  if (seatedPress && seatedShoulder) {
-    console.assert(!seatedPress.listed && seatedShoulder.listed, 'Seated Press hidden; Seated Shoulder Press listed');
+  if (seatedPress && seatedShoulder && (seatedPress.listed || !seatedShoulder.listed)) {
+    warnings.push('Seated Press hidden; Seated Shoulder Press listed');
+  }
+
+  return { sql: lines.join('\n'), report, warnings };
+}
+
+function main() {
+  const apply = process.argv.includes('--apply');
+  const { sql, report, warnings } = buildSlimCatalog(loadCatalog(), loadHevyUsage());
+  mkdirSync(dirname(OUT_SQL), { recursive: true });
+  writeFileSync(OUT_SQL, sql, 'utf8');
+  writeFileSync(OUT_REPORT, JSON.stringify(report, null, 2), 'utf8');
+  console.log(`Public: ${report.publicTotal}`);
+  console.log(`Listed (picker): ${report.listedCount}`);
+  console.log(`Unlisted (aliases/history): ${report.unlistedCount}`);
+  console.log(`Wrote ${OUT_SQL}`);
+  console.log('Listed sample:');
+  for (const decision of report.listed.slice(0, 25)) {
+    console.log(`  ✓ ${decision.name_en}`);
+  }
+  for (const warning of warnings) {
+    console.warn(warning);
   }
 
   if (apply) {
@@ -350,4 +345,6 @@ function main() {
   }
 }
 
-main();
+if (import.meta.main) {
+  main();
+}

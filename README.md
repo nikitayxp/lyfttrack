@@ -68,6 +68,8 @@ Projeto pessoal de portfolio. Foco em prática de full-stack: mobile, web e back
 
 As migrações SQL e o processo de aplicação estão em [supabase/migrations](supabase/migrations/README.md).
 
+Os scripts `slim-catalog-112.mjs` e `dedupe-catalog-aliases-112.mjs` consultam o catálogo em modo só de leitura e geram SQL e um relatório local. O esquema de destino precisa de ter as migrações de catálogo já aplicadas. Revê o SQL gerado antes de autorizar a sua aplicação.
+
 ## Verificações
 
 Executa `npm run check` na raiz para correr lint, TypeScript e testes. O GitHub Actions também verifica os builds web da app e do site. As migrações de produção têm um workflow manual com aprovação da revisão a aplicar.

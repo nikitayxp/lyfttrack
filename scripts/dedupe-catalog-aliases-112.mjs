@@ -192,7 +192,7 @@ function loadCatalogFromDb() {
   );
   const proc = spawnSync(
     'npx',
-    ['supabase', 'db', 'query', '--linked', '-f', tmpSql, '--output-format', 'json'],
+    ['supabase', 'db', 'query', '--linked', '--read-only', '-f', tmpSql, '--output-format', 'json'],
     { cwd: ROOT, encoding: 'utf8', shell: true }
   );
   if (proc.status !== 0) throw new Error(proc.stderr || proc.stdout || 'db query failed');
@@ -236,19 +236,14 @@ function bestCanonical(promote, catalog) {
   return { best, bestScore };
 }
 
-function main() {
-  const apply = process.argv.includes('--apply');
-  const mig = join(ROOT, 'supabase', 'migrations', '20260730180000_exercise_aliases.sql');
-  spawnSync('npx', ['supabase', 'db', 'query', '--linked', '-f', mig], {
-    cwd: ROOT,
-    encoding: 'utf8',
-    shell: true,
-  });
-
-  const catalog = loadCatalogFromDb();
-  const promotePreview = existsSync(PROMOTE_PREVIEW)
+function loadPromotePreview() {
+  return existsSync(PROMOTE_PREVIEW)
     ? JSON.parse(readFileSync(PROMOTE_PREVIEW, 'utf8'))
     : { rows: [] };
+}
+
+export function buildCatalogAliasDeduplication(rows, promotePreview) {
+  const catalog = rows.map(row => ({ ...row }));
   const promoteIds = new Set((promotePreview.rows || []).map((r) => r.id));
   for (const row of catalog) row._hevyPromote = promoteIds.has(row.id);
 
@@ -401,43 +396,28 @@ function main() {
   }
   lines.push('commit;');
 
-  mkdirSync(dirname(OUT_SQL), { recursive: true });
-  writeFileSync(OUT_SQL, lines.join('\n'), 'utf8');
-  writeFileSync(
-    OUT_REPORT,
-    JSON.stringify(
-      {
-        catalogBefore: catalog.length,
-        mergeCount: merges.length,
-        merges: merges.map((m) => ({
-          from: byId.get(m.from)?.name_en,
-          to: byId.get(m.to)?.name_en,
-          reason: m.reason,
-        })),
-        i18nUpdates: i18nUpdates.length,
-        keptPromotes: catalog
-          .filter((r) => r._hevyPromote && !absorbed.has(r.id))
-          .map((r) => ({ name_en: r.name_en, name_pt: r.name_pt })),
-      },
-      null,
-      2
-    ),
-    'utf8'
-  );
-
-  console.log(`Merges: ${merges.length}`);
-  console.log(`i18n/alias updates: ${i18nUpdates.length}`);
-  console.log(
-    `Kept Hevy gaps: ${catalog.filter((r) => r._hevyPromote && !absorbed.has(r.id)).length}`
-  );
-  console.log(`Wrote ${OUT_SQL}`);
-
+  const report = {
+    catalogBefore: catalog.length,
+    mergeCount: merges.length,
+    merges: merges.map((m) => ({
+      from: byId.get(m.from)?.name_en,
+      to: byId.get(m.to)?.name_en,
+      reason: m.reason,
+    })),
+    i18nUpdates: i18nUpdates.length,
+    keptPromotes: catalog
+      .filter((r) => r._hevyPromote && !absorbed.has(r.id))
+      .map((r) => ({ name_en: r.name_en, name_pt: r.name_pt })),
+  };
+  const warnings = [];
   const shoulder = merges.find(
     (m) =>
       /^(shoulder press \(dumbbell\))$/i.test(byId.get(m.from)?.name_en || '') &&
       /seated shoulder press \(dumbbell\)/i.test(byId.get(m.to)?.name_en || '')
   );
-  console.assert(shoulder, 'expected Shoulder Press (Dumbbell) → Seated Shoulder Press (Dumbbell)');
+  if (!(shoulder)) {
+    warnings.push('expected Shoulder Press (Dumbbell) → Seated Shoulder Press (Dumbbell)');
+  }
 
   const badBench = merges.find(
     (m) =>
@@ -445,7 +425,26 @@ function main() {
       /decline|incline/i.test(byId.get(m.to)?.name_en || '') &&
       !/decline|incline/i.test(byId.get(m.from)?.name_en || '')
   );
-  console.assert(!badBench, 'must not merge flat bench into incline/decline');
+  if (badBench) {
+    warnings.push('must not merge flat bench into incline/decline');
+  }
+
+  return { sql: lines.join('\n'), report, warnings };
+}
+
+function main() {
+  const apply = process.argv.includes('--apply');
+  const { sql, report, warnings } = buildCatalogAliasDeduplication(loadCatalogFromDb(), loadPromotePreview());
+  mkdirSync(dirname(OUT_SQL), { recursive: true });
+  writeFileSync(OUT_SQL, sql, 'utf8');
+  writeFileSync(OUT_REPORT, JSON.stringify(report, null, 2), 'utf8');
+  console.log(`Merges: ${report.mergeCount}`);
+  console.log(`i18n/alias updates: ${report.i18nUpdates}`);
+  console.log(`Kept Hevy gaps: ${report.keptPromotes.length}`);
+  console.log(`Wrote ${OUT_SQL}`);
+  for (const warning of warnings) {
+    console.warn(warning);
+  }
 
   if (apply) {
     const proc = spawnSync(
@@ -461,4 +460,6 @@ function main() {
   }
 }
 
-main();
+if (import.meta.main) {
+  main();
+}

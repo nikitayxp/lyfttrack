@@ -1,3 +1,4 @@
+import { addPersistedSetToTotals, createWorkoutTotals } from '@/services/workoutPersistedTotals';
 import { normalizeSetType } from '@/services/workoutSession.types';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
@@ -57,14 +58,6 @@ export type RawWorkoutFeedSetRow = Pick<
     | null;
 };
 
-function normalizeNumber(value: number | null | undefined): number | null {
-  if (value === null || value === undefined) {
-    return null;
-  }
-
-  return Number.isFinite(value) ? value : null;
-}
-
 function normalizeOptionalText(value: string | null | undefined): string | null {
   if (!value) {
     return null;
@@ -99,10 +92,7 @@ function sortWorkoutFeedExerciseSets(a: Pick<WorkoutFeedExerciseSet, 'id' | 'set
   return a.id.localeCompare(b.id);
 }
 
-type WorkoutFeedAggregate = {
-  totalVolume: number;
-  totalSets: number;
-  workingSets: number;
+type WorkoutFeedAggregate = ReturnType<typeof createWorkoutTotals> & {
   exerciseNames: ExerciseNameSource[];
   exerciseGroups: WorkoutFeedExerciseGroup[];
 };
@@ -120,9 +110,7 @@ function aggregateWorkoutFeedSets(rows: RawWorkoutFeedSetRow[]): Map<string, Wor
 
     const aggregate =
       aggregateByWorkout.get(workoutId) ?? {
-        totalVolume: 0,
-        totalSets: 0,
-        workingSets: 0,
+        ...createWorkoutTotals(),
         exerciseNames: [],
         exerciseGroups: [],
       };
@@ -137,17 +125,6 @@ function aggregateWorkoutFeedSets(rows: RawWorkoutFeedSetRow[]): Map<string, Wor
     };
     const normalizedExerciseId = normalizeOptionalText(row.exercise_id);
     const groupKey = `${normalizedExerciseId ?? 'unknown'}:${normalizedExerciseName.toLowerCase()}`;
-
-    const weight = normalizeNumber(row.weight) ?? 0;
-    const reps = normalizeNumber(row.reps) ?? 0;
-
-    aggregate.totalSets += 1;
-
-    if (normalizeSetType(row.set_type) !== 'warmup') {
-      aggregate.workingSets += 1;
-    }
-
-    aggregate.totalVolume += Math.max(0, weight) * Math.max(0, reps);
 
     aggregate.exerciseNames.push(exerciseNameSource);
 
@@ -166,14 +143,16 @@ function aggregateWorkoutFeedSets(rows: RawWorkoutFeedSetRow[]): Map<string, Wor
       groupIndex.set(groupKey, groupPosition);
     }
 
-    aggregate.exerciseGroups[groupPosition].sets.push({
+    const set = {
       id: row.id,
       set_number: row.set_number,
       weight: row.weight,
       reps: row.reps,
       rir: row.rir,
       set_type: normalizeSetType(row.set_type),
-    });
+    };
+    addPersistedSetToTotals(aggregate, set);
+    aggregate.exerciseGroups[groupPosition].sets.push(set);
 
     groupIndexByWorkout.set(workoutId, groupIndex);
     aggregateByWorkout.set(workoutId, aggregate);

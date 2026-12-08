@@ -2,7 +2,7 @@ import { getAuthenticatedUserOrThrow } from '@/services/authUserService';
 import { router } from 'expo-router';
 import { supabase } from '@/services/supabase';
 import type { Tables, Json } from '@/types/database';
-import { completePendingMutation, getPendingMutation } from '@/services/pendingMutationService';
+import { runPendingMutation } from '@/services/pendingMutationService';
 import { normalizeOptionalId, INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
 import type { ExerciseNameSource } from '@/utils/exerciseLocalization';
 
@@ -247,7 +247,6 @@ async function persistTemplate(
     order_index: index + 1,
     rest_seconds: entry.restSeconds,
   }));
-  const mutation = await getPendingMutation(userId, `template:${templateId ?? 'create'}`, [normalizedName, entries]);
   const expected: Json = existing ? {
     name: existing.name,
     notes: existing.notes,
@@ -257,20 +256,20 @@ async function persistTemplate(
       rest_seconds: entry.rest_seconds,
     })),
   } : null;
-  const { data, error } = await supabase.rpc('save_template_atomic', {
-    p_expected_user_id: userId,
-    p_mutation_id: mutation.mutationId,
-    p_template_id: templateId ?? mutation.resultId,
-    p_name: normalizedName,
-    p_exercises: entries,
-    p_expected_snapshot: expected,
+  return runPendingMutation(userId, `template:${templateId ?? 'create'}`, [normalizedName, entries], async ({ mutationId, resultId }) => {
+    const { data, error } = await supabase.rpc('save_template_atomic', {
+      p_expected_user_id: userId,
+      p_mutation_id: mutationId,
+      p_template_id: templateId ?? resultId,
+      p_name: normalizedName,
+      p_exercises: entries,
+      p_expected_snapshot: expected,
+    });
+    if (error || typeof data !== 'string') {
+      throw new Error(`Unable to save template: ${error?.message ?? 'Invalid response'}`);
+    }
+    return getTemplateById(data);
   });
-  if (error || typeof data !== 'string') {
-    throw new Error(`Unable to save template: ${error?.message ?? 'Invalid response'}`);
-  }
-  const result = await getTemplateById(data);
-  await completePendingMutation(mutation);
-  return result;
 }
 
 export async function saveTemplate(

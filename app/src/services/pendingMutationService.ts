@@ -1,7 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { generateId } from '@/utils/uuid';
 
-export type PendingMutation = {
+type PendingMutation = {
   key: string;
   payload: string;
   mutationId: string;
@@ -30,7 +30,7 @@ function serially<T>(key: string, run: () => Promise<T>): Promise<T> {
   return result;
 }
 
-export async function getPendingMutation(userId: string, scope: string, value: unknown): Promise<PendingMutation> {
+async function getPendingMutation(userId: string, scope: string, value: unknown): Promise<PendingMutation> {
   const payload = JSON.stringify(value);
   const key = storageKey(userId, scope, payload);
   return serially(key, async () => {
@@ -48,11 +48,23 @@ export async function getPendingMutation(userId: string, scope: string, value: u
   });
 }
 
-export async function completePendingMutation(record: PendingMutation): Promise<void> {
+async function completePendingMutation(record: PendingMutation): Promise<void> {
   return serially(record.key, async () => {
     const stored = await AsyncStorage.getItem(record.key);
     if (stored && (JSON.parse(stored) as PendingMutation).mutationId === record.mutationId) {
       await AsyncStorage.removeItem(record.key);
     }
   });
+}
+
+export async function runPendingMutation<T>(
+  userId: string,
+  scope: string,
+  value: unknown,
+  execute: (identity: Pick<PendingMutation, 'mutationId' | 'resultId'>) => Promise<T>,
+): Promise<T> {
+  const record = await getPendingMutation(userId, scope, value);
+  const result = await execute(record);
+  await completePendingMutation(record);
+  return result;
 }

@@ -1,5 +1,6 @@
 import { normalizeOptionalId } from '@/utils/inputValidation';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
+import { getFriendId, readAcceptedFriendship, readAcceptedFriendshipMetadata, readAcceptedFriendships, sortCanonicalPair } from '@/services/friendships';
 import { supabase } from '@/services/supabase';
 import type { Tables, TablesInsert } from '@/types/database';
 
@@ -49,38 +50,6 @@ function buildSearchPattern(value: string): string {
   return `%${value.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
 }
 
-function normalizeUuidSortKey(value: string): string {
-  return value.trim().toLowerCase().replace(/-/g, '');
-}
-
-function sortCanonicalPair(userAId: string, userBId: string): { user_low_id: string; user_high_id: string } {
-  const normalizedA = normalizeOptionalId(userAId);
-  const normalizedB = normalizeOptionalId(userBId);
-
-  if (!normalizedA || !normalizedB) {
-    throw new Error('Both user ids are required to build a friendship pair.');
-  }
-
-  const keyA = normalizeUuidSortKey(normalizedA);
-  const keyB = normalizeUuidSortKey(normalizedB);
-
-  if (keyA === keyB) {
-    throw new Error('Cannot create friendship pair with identical users.');
-  }
-
-  if (keyA < keyB) {
-    return {
-      user_low_id: normalizedA,
-      user_high_id: normalizedB,
-    };
-  }
-
-  return {
-    user_low_id: normalizedB,
-    user_high_id: normalizedA,
-  };
-}
-
 function inFilterList(ids: string[]): string {
   const normalized = ids.map((id) => id.trim()).filter(Boolean);
   return `(${normalized.join(',')})`;
@@ -111,12 +80,7 @@ async function getRelationsByUserIds(currentUserId: string, candidateIds: string
   const candidateIdsList = inFilterList(normalizedCandidateIds);
 
   const [{ data: friends, error: friendsError }, { data: pendingRequests, error: pendingError }] = await Promise.all([
-    supabase
-      .from('friends')
-      .select('user_low_id, user_high_id')
-      .or(
-        `and(user_low_id.eq.${currentUserId},user_high_id.in.${candidateIdsList}),and(user_high_id.eq.${currentUserId},user_low_id.in.${candidateIdsList})`
-      ),
+    readAcceptedFriendships(currentUserId, normalizedCandidateIds),
     supabase
       .from('friend_requests')
       .select('from_user_id, to_user_id')
@@ -137,7 +101,7 @@ async function getRelationsByUserIds(currentUserId: string, candidateIds: string
   const relationByUserId = new Map<string, SocialRelation>();
 
   for (const link of friends ?? []) {
-    const otherId = link.user_low_id === currentUserId ? link.user_high_id : link.user_low_id;
+    const otherId = getFriendId(currentUserId, link);
     relationByUserId.set(otherId, 'friends');
   }
 
@@ -351,13 +315,7 @@ export async function sendFriendRequest(userId: string): Promise<FriendRequestRo
   }
 
   const pair = sortCanonicalPair(user.id, targetUserId);
-
-  const { data: existingFriend, error: existingFriendError } = await supabase
-    .from('friends')
-    .select('id')
-    .eq('user_low_id', pair.user_low_id)
-    .eq('user_high_id', pair.user_high_id)
-    .maybeSingle();
+  const { data: existingFriend, error: existingFriendError } = await readAcceptedFriendship(pair).maybeSingle();
 
   if (existingFriendError) {
     throw new Error(`Unable to validate friendship status: ${existingFriendError.message}`);
@@ -557,11 +515,7 @@ export async function removeFriend(userId: string): Promise<void> {
 export async function getFriends(): Promise<FriendListItem[]> {
   const user = await getSessionUserOrThrow();
 
-  const { data: friendships, error: friendshipsError } = await supabase
-    .from('friends')
-    .select('id, user_low_id, user_high_id, created_at')
-    .or(`user_low_id.eq.${user.id},user_high_id.eq.${user.id}`)
-    .order('created_at', { ascending: false });
+  const { data: friendships, error: friendshipsError } = await readAcceptedFriendshipMetadata(user.id);
 
   if (friendshipsError) {
     throw new Error(`Unable to load friends: ${friendshipsError.message}`);
@@ -573,13 +527,13 @@ export async function getFriends(): Promise<FriendListItem[]> {
     return [];
   }
 
-  const friendIds = links.map((link) => (link.user_low_id === user.id ? link.user_high_id : link.user_low_id));
+  const friendIds = links.map((link) => getFriendId(user.id, link));
   const profileById = await getProfilesByIds(friendIds);
 
   const result: FriendListItem[] = [];
 
   for (const link of links) {
-    const friendId = link.user_low_id === user.id ? link.user_high_id : link.user_low_id;
+    const friendId = getFriendId(user.id, link);
     const profile = profileById.get(friendId);
 
     if (!profile) {

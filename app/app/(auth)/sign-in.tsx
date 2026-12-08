@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useState } from 'react';
 import { AntDesign, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -18,7 +18,7 @@ import { Radius, Spacing } from '@/constants/Styles';
 import { AuthAmbientGlow } from '@/components/auth/AuthAmbientGlow';
 import { AuthLanguageToggle } from '@/components/auth/AuthLanguageToggle';
 import { AppButton } from '@/components/ui/AppButton';
-import { markTermsAcceptedForOAuth, startGoogleOAuth } from '@/services/authService';
+import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 import { getPasswordResetRedirectTo, signInWithPassword, supabase } from '@/services/supabase';
 
 const palette = Colors.dark;
@@ -28,11 +28,13 @@ export default function SignInScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const googlePending = useRef(false);
-  const isBusy = loading || googleLoading;
   const [showPassword, setShowPassword] = useState(false);
   const [feedback, setFeedback] = useState<{ message: string; type: 'error' | 'success' | 'info' } | null>(null);
+  const { googleLoading, isBusy, handleGooglePress } = useGoogleSignIn(loading, setFeedback, {
+    insecureContext: t('auth.googleSecureContext'),
+    cancelled: t('auth.signIn.googleCancelled'),
+    failed: t('auth.signIn.googleError'),
+  });
 
   async function handleSignIn() {
     setFeedback(null);
@@ -93,29 +95,6 @@ export default function SignInScreen() {
       });
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleGooglePress() {
-    if (isBusy || googlePending.current) return;
-    googlePending.current = true;
-    setGoogleLoading(true);
-    setFeedback(null);
-
-    try {
-      await markTermsAcceptedForOAuth();
-      await startGoogleOAuth();
-    } catch (error) {
-      const message = error instanceof Error && error.message === 'oauth-insecure-context'
-        ? t('auth.googleSecureContext')
-        : error instanceof Error && error.message === 'oauth-cancelled'
-        ? t('auth.signIn.googleCancelled')
-        : t('auth.signIn.googleError');
-
-      setFeedback({ message, type: 'error' });
-    } finally {
-      googlePending.current = false;
-      setGoogleLoading(false);
     }
   }
 

@@ -15,13 +15,13 @@ const exercise = id => ({
 });
 
 async function setup(t, options = {}) {
-  const values = new Map();
+  const values = new Map(options.initialValues);
   let appStateListener;
   let context;
   let elapsedSeconds;
   const load = createSourceLoader({
     'react-native': {
-      Platform: { OS: 'ios' },
+      Platform: { OS: options.platform ?? 'ios' },
       AppState: { currentState: 'active', addEventListener: (_event, callback) => {
         appStateListener = callback;
         return { remove() {} };
@@ -33,11 +33,14 @@ async function setup(t, options = {}) {
     'expo-keep-awake': { activateKeepAwakeAsync: async () => {}, deactivateKeepAwake: async () => {} },
     '@react-native-async-storage/async-storage': {
       getItem: async key => values.get(key) ?? null,
-      setItem: async (key, value) => { values.set(key, value); },
+      setItem: async (key, value) => {
+        await options.beforeWrite?.(key, value);
+        values.set(key, value);
+      },
       removeItem: async key => { values.delete(key); },
     },
     '@/services/workoutService': { getPreviousExercisePerformance: options.getPerformance ?? (async () => []) },
-  }, { Date: options.Date ?? Date });
+  }, { Date: options.Date ?? Date, window: options.window, document: options.document });
   const { WorkoutProvider, useWorkoutContext, useWorkoutElapsedSeconds } = load('app/src/context/WorkoutContext.tsx');
   const storage = load('app/src/services/offlineSyncService.ts');
   function Consumer() {
@@ -243,7 +246,7 @@ test('history after saving cannot recreate the completed workout draft', async t
   await app.run(c => c.clearDraft());
   assert.equal(await app.storage.loadWorkoutDraft('A'), null);
   await app.run(() => history.resolve(pastSets));
-  app.storage.flushWorkoutDraftSave('A');
+  await app.background();
   assert.equal(await app.storage.loadWorkoutDraft('A'), null, 'late history recreated a saved workout');
   assert.equal(app.current.activeExercises[0], block, 'the summary must keep its exercise snapshot');
 });
@@ -270,11 +273,11 @@ test('history queued in the save batch cannot persist a completed session', asyn
     await Promise.resolve();
     await c.clearDraft();
   });
-  app.storage.flushWorkoutDraftSave('A');
+  await app.background();
   assert.equal(await app.storage.loadWorkoutDraft('A'), null, 'batched history recreated a completed session');
   // Background persistence must also stay disabled while the summary is open.
   await app.run(c => c.setWorkoutName('Completed workout summary'));
-  app.storage.flushWorkoutDraftSave('A');
+  await app.background();
   assert.equal(await app.storage.loadWorkoutDraft('A'), null);
 });
 
@@ -396,4 +399,91 @@ test('restoring an unnamed draft keeps its display name localizable', async t =>
   assert.equal(app.current.didRestoreDraft, true);
   assert.equal(app.current.workoutName, null);
   assert.equal(app.current.activeExercises[0]?.exercise.id, 'A');
+});
+
+test('a completed workout cannot be restored after its in-flight draft write finishes', async t => {
+  const write = deferred();
+  const app = await setup(t, { beforeWrite: key => key.endsWith(':A') ? write.promise : undefined });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await app.background();
+  let clearing;
+  await app.run(c => { clearing = c.clearDraft(); });
+  await app.changeUser('B');
+  await app.run(c => c.setActiveExercisesWithRef([exercise('B')]));
+  await app.background();
+  assert.equal((await app.storage.loadWorkoutDraft('B'))?.exercises[0]?.exerciseId, 'B');
+  await act(async () => { write.resolve(); await clearing; });
+  assert.equal(await app.storage.loadWorkoutDraft('A'), null);
+  await app.changeUser('A');
+  assert.equal(app.current.activeExercises.length, 0);
+});
+
+test('a legacy version-two draft restores omitted names and side without changing its storage key', async t => {
+  const startTime = '2026-10-19T12:00:00.000Z';
+  const olderDraft = { schemaVersion: 2, draftId: 'A:' + startTime, userId: 'A', startTime, savedAt: startTime, templateId: null, exercises: [{
+    id: 'legacy-block', exerciseId: 'press', exerciseName: 'Press', muscle_group: null, equipment: null, defaultRestSeconds: 90,
+    sets: [{ id: 'legacy-set', set_number: 1, set_type: 'warmup', weight: 20, reps: 8, rir: null, completed: true, weightInput: '20', repsInput: '8', rirInput: '' }],
+  }] };
+  const app = await setup(t, { initialValues: [['lyfttrack:workout_draft:A', JSON.stringify(olderDraft)]] });
+  assert.equal(app.current.didRestoreDraft, true);
+  assert.equal(app.current.workoutSessionStartedAtMs, Date.parse(startTime));
+  assert.equal(app.current.activeExercises[0].exercise.name, 'Press');
+  assert.equal(app.current.activeExercises[0].sets[0].side, 'both');
+  assert.equal(app.current.activeExercises[0].sets[0].set_type, 'warmup');
+});
+
+test('pagehide writes the web mirror before the asynchronous copy completes', async t => {
+  const write = deferred();
+  const mirror = new Map();
+  const listeners = new Map();
+  const target = {
+    addEventListener: (event, listener) => listeners.set(event, listener),
+    removeEventListener: event => listeners.delete(event),
+  };
+  const localStorage = {
+    getItem: key => mirror.get(key) ?? null,
+    setItem: (key, value) => mirror.set(key, value),
+    removeItem: key => mirror.delete(key),
+  };
+  const app = await setup(t, { platform: 'web', beforeWrite: () => write.promise, window: { ...target, localStorage }, document: target });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  listeners.get('pagehide')();
+  assert.equal(JSON.parse(mirror.get('lyfttrack:workout_draft_sync:A')).exercises[0].exerciseId, 'A');
+  assert.equal(app.values.has('lyfttrack:workout_draft:A'), false);
+  let clearing;
+  await app.run(c => { clearing = c.clearDraft(); });
+  listeners.get('pagehide')();
+  assert.equal(mirror.size, 0);
+  await act(async () => { write.resolve(); await clearing; });
+  assert.equal(await app.storage.loadWorkoutDraft('A'), null);
+});
+
+test('a malformed newer draft falls back to a valid older web mirror', async t => {
+  const startTime = '2026-10-19T12:00:00.000Z';
+  const workout = { schemaVersion: 2, draftId: 'A:' + startTime, userId: 'A', startTime, savedAt: startTime, templateId: null };
+  const mirror = JSON.stringify({ ...workout, exercises: [{ id: 'existing', exerciseId: 'press', exerciseName: 'Press', sets: [] }] });
+  const malformed = JSON.stringify({ ...workout, savedAt: '2026-10-19T12:01:00.000Z', exercises: [{ sets: null }] });
+  const app = await setup(t, {
+    platform: 'web',
+    window: { addEventListener() {}, removeEventListener() {}, localStorage: { getItem: () => mirror, setItem() {} } },
+    document: { addEventListener() {}, removeEventListener() {} },
+    initialValues: [['lyfttrack:workout_draft:A', malformed]],
+  });
+  assert.equal(app.current.isDraftRecoveryPending, false);
+  assert.equal(app.current.activeExercises[0]?.exercise.name, 'Press');
+});
+
+test('a draft with an invalid timestamp falls back to a valid older web mirror', async t => {
+  const startTime = '2026-10-19T12:00:00.000Z';
+  const workout = { schemaVersion: 2, draftId: 'A:' + startTime, userId: 'A', startTime, savedAt: startTime, templateId: null };
+  const mirror = JSON.stringify({ ...workout, exercises: [{ id: 'existing', exerciseId: 'press', exerciseName: 'Press', sets: [] }] });
+  const malformed = JSON.stringify({ ...workout, sessionStartTime: { toString: null, valueOf: null }, savedAt: { toString: null, valueOf: null }, exercises: [] });
+  const app = await setup(t, {
+    platform: 'web',
+    window: { addEventListener() {}, removeEventListener() {}, localStorage: { getItem: () => mirror, setItem() {} } },
+    document: { addEventListener() {}, removeEventListener() {} },
+    initialValues: [['lyfttrack:workout_draft:A', malformed]],
+  });
+  assert.equal(app.current.isDraftRecoveryPending, false);
+  assert.equal(app.current.activeExercises[0]?.exercise.name, 'Press');
 });

@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { Bebas_Neue, Space_Grotesk } from "next/font/google";
 import { Toaster } from "sonner";
 import { CookieConsentBanner } from "@/components/ui/cookie-consent-banner";
+import { DEFAULT_SITE_LANGUAGE, getDocumentLanguage, parseSiteLanguage, SITE_LANGUAGE_HEADER } from "@/lib/site-language";
+import { SiteLanguageProvider } from "@/lib/use-site-language";
 import "./globals.css";
 
 const spaceGrotesk = Space_Grotesk({
@@ -40,16 +43,19 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialLanguage = parseSiteLanguage((await headers()).get(SITE_LANGUAGE_HEADER)) ?? DEFAULT_SITE_LANGUAGE;
   return (
-    <html lang="pt-PT">
+    <html lang={getDocumentLanguage(initialLanguage)}>
       <body className={`${spaceGrotesk.variable} ${bebasNeue.variable} antialiased`}>
-        {children}
-        <CookieConsentBanner />
+        <SiteLanguageProvider initialLanguage={initialLanguage}>
+          {children}
+          <CookieConsentBanner />
+        </SiteLanguageProvider>
         <Toaster position="bottom-center" richColors={false} />
       </body>
     </html>

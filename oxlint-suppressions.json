@@ -89,9 +89,6 @@
     }
   },
   "app/app/(auth)/sign-in.tsx": {
-    "curly": {
-      "count": 1
-    },
     "typescript/no-explicit-any": {
       "count": 4
     },
@@ -106,9 +103,6 @@
     }
   },
   "app/app/(auth)/sign-up.tsx": {
-    "curly": {
-      "count": 1
-    },
     "import/consistent-type-specifier-style": {
       "count": 1
     },
@@ -872,7 +866,7 @@
       "count": 2
     },
     "import/consistent-type-specifier-style": {
-      "count": 7
+      "count": 6
     },
     "no-console": {
       "count": 2
@@ -889,33 +883,19 @@
   },
   "app/src/hooks/useActiveWorkoutState.ts": {
     "curly": {
-      "count": 16
+      "count": 9
     },
     "eqeqeq": {
-      "count": 3
-    },
-    "import/consistent-type-specifier-style": {
       "count": 3
     },
     "import/no-namespace": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     },
     "unicorn/prefer-at": {
       "count": 1
-    }
-  },
-  "app/src/hooks/useAthleteHistory.ts": {
-    "curly": {
-      "count": 10
-    },
-    "import/consistent-type-specifier-style": {
-      "count": 3
-    },
-    "typescript/use-unknown-in-catch-callback-variable": {
-      "count": 2
     }
   },
   "app/src/hooks/useExerciseDetailsData.ts": {
@@ -1119,11 +1099,8 @@
     }
   },
   "app/src/services/offlineSyncService.ts": {
-    "curly": {
-      "count": 9
-    },
     "no-console": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 2
@@ -1142,7 +1119,7 @@
   },
   "app/src/services/profileService.ts": {
     "curly": {
-      "count": 14
+      "count": 9
     },
     "eqeqeq": {
       "count": 1
@@ -1227,14 +1204,11 @@
     "quality/no-array-filter-map": {
       "count": 3
     },
-    "quality/no-known-value-widening": {
-      "count": 2
-    },
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     },
     "unicorn/prefer-string-replace-all": {
-      "count": 4
+      "count": 3
     }
   },
   "app/src/services/statsService.ts": {
@@ -1488,11 +1462,6 @@
       "count": 1
     }
   },
-  "site/src/app/blog/[slug]/page.tsx": {
-    "import/consistent-type-specifier-style": {
-      "count": 1
-    }
-  },
   "site/src/components/home/landing-shell.tsx": {
     "react/purity": {
       "count": 1
@@ -1550,16 +1519,7 @@
     }
   },
   "site/src/lib/use-site-language.ts": {
-    "curly": {
-      "count": 3
-    },
     "no-empty": {
-      "count": 2
-    },
-    "typescript/no-unsafe-assignment": {
-      "count": 1
-    },
-    "typescript/no-unsafe-return": {
       "count": 1
     }
   },

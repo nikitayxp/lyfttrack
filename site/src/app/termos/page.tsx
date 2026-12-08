@@ -7,12 +7,6 @@ export const metadata: Metadata = {
   description: 'Termos de Uso da aplicação e website LyftTrack.',
 };
 
-type PageProps = {
-  searchParams?: Promise<{ lang?: string }>;
-};
-
-export default async function TermsPage({ searchParams }: PageProps) {
-  const params = (await searchParams) ?? {};
-  const initialLanguage = params.lang === 'en' ? 'en' : 'pt';
-  return <LegalDocumentView document={TERMS_OF_SERVICE} initialLanguage={initialLanguage} />;
+export default function TermsPage() {
+  return <LegalDocumentView document={TERMS_OF_SERVICE} />;
 }

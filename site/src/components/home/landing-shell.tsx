@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { CinematicHero } from '@/components/ui/cinematic-hero';
 import { FeaturesSection } from '@/components/home/features-section';
 import { CookiePreferencesLink } from '@/components/ui/cookie-consent-banner';
+import { siteLanguageHref } from '@/lib/site-language';
 import { useSiteLanguage } from '@/lib/use-site-language';
 
 export function LandingShell() {
@@ -113,13 +114,13 @@ export function LandingShell() {
             © {new Date().getFullYear()} LyftTrack
           </p>
           <div className="flex flex-wrap gap-4 text-sm font-semibold">
-            <a href={`/blog?lang=${language}`} className="text-white/70 no-underline transition hover:text-white">
+            <a href={siteLanguageHref('/blog', language)} className="text-white/70 no-underline transition hover:text-white">
               {language === 'pt' ? 'Artigos' : 'Articles'}
             </a>
-            <a href={`/termos?lang=${language}`} className="text-white/70 no-underline transition hover:text-white">
+            <a href={siteLanguageHref('/termos', language)} className="text-white/70 no-underline transition hover:text-white">
               {language === 'pt' ? 'Termos de Uso' : 'Terms of Service'}
             </a>
-            <a href={`/privacidade?lang=${language}`} className="text-white/70 no-underline transition hover:text-white">
+            <a href={siteLanguageHref('/privacidade', language)} className="text-white/70 no-underline transition hover:text-white">
               {language === 'pt' ? 'Política de Privacidade' : 'Privacy Policy'}
             </a>
             <CookiePreferencesLink

@@ -1,4 +1,5 @@
 import { extractSupabaseErrorMeta, getErrorMessage } from '@/services/serviceErrors';
+import { getFriendId, readAcceptedFriendship, readAcceptedFriendships, sortCanonicalPair } from '@/services/friendships';
 import { loadAllRows } from '@/services/queryPages';
 import { getWorkoutRecordSummaries } from '@/services/workoutReadModels';
 import { collectWorkoutCardSamples, composeWorkoutCards } from '@/services/workoutCardReadModel';
@@ -230,26 +231,13 @@ export async function getPreviousExercisePerformance(exerciseId: string, current
 }
 
 async function getFeedParticipantIds(userId: string): Promise<string[]> {
-  const { data: friendships, error: friendshipsError } = await supabase
-    .from('friends')
-    .select('user_low_id, user_high_id')
-    .or(`user_low_id.eq.${userId},user_high_id.eq.${userId}`);
+  const { data: friendships, error: friendshipsError } = await readAcceptedFriendships(userId);
 
   if (friendshipsError) {
     throw new Error(`Unable to load friend network: ${friendshipsError.message}`);
   }
 
-  const participantIds = new Set<string>([userId]);
-
-  for (const friendship of friendships ?? []) {
-    if (friendship.user_low_id === userId) {
-      participantIds.add(friendship.user_high_id);
-    } else {
-      participantIds.add(friendship.user_low_id);
-    }
-  }
-
-  return [...participantIds];
+  return [...new Set([userId, ...(friendships ?? []).map(pair => getFriendId(userId, pair))])];
 }
 
 export function periodRangeIso(periodKey: string): { from: string; to: string } | null {
@@ -493,12 +481,7 @@ async function canViewUserContent(targetUserId: string): Promise<boolean> {
     return false;
   }
 
-  const { data: friendshipRows, error: friendshipError } = await supabase
-    .from('friends')
-    .select('id')
-    .eq('user_low_id', viewer.id < targetUserId ? viewer.id : targetUserId)
-    .eq('user_high_id', viewer.id < targetUserId ? targetUserId : viewer.id)
-    .limit(1);
+  const { data: friendshipRows, error: friendshipError } = await readAcceptedFriendship(sortCanonicalPair(viewer.id, targetUserId)).limit(1);
 
   if (friendshipError) {
     throw new Error(`Unable to validate workout access: ${friendshipError.message}`);

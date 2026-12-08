@@ -19,8 +19,9 @@ import {
   type ActiveExercisesUpdater,
   type ActiveSet,
   type ExerciseRow,
-  type RecoveredDraftState,
 } from '@/hooks/useActiveWorkoutState';
+import { useWorkoutDraft } from '@/hooks/useWorkoutDraft';
+import type { WorkoutDraft } from '@/services/offlineSyncService';
 import { getPreviousExercisePerformance } from '@/services/workoutService';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
@@ -54,14 +55,11 @@ type WorkoutContextValue = {
   moveExercise: (exerciseIndex: number, direction: 'up' | 'down') => void;
   workoutName: string | null;
   setWorkoutName: (name: string | null) => void;
-  recoveredDraft: RecoveredDraftState | null;
   /** True while the persisted draft is still being read — wait before seeding exercises. */
   isDraftRecoveryPending: boolean;
   /** True once a persisted draft has been restored into this session. */
   didRestoreDraft: boolean;
   clearDraft: () => Promise<void>;
-  acceptRecoveredDraft: (recovered: RecoveredDraftState) => void;
-  discardRecoveredDraft: () => Promise<void>;
   workoutStartedAtMs: number | null;
   workoutSessionStartedAtMs: number | null;
   pausedElapsedSeconds: number | null;
@@ -94,7 +92,6 @@ export function WorkoutProvider({ children, currentUserId }: WorkoutProviderProp
 function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProps) {
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [workoutName, setWorkoutName] = useState<string | null>(null);
-  const [didRestoreDraft, setDidRestoreDraft] = useState(false);
   const [workoutStartedAtMs, setWorkoutStartedAtMs] = useState<number | null>(null);
   const [workoutSessionStartedAtMs, setWorkoutSessionStartedAtMs] = useState<number | null>(null);
   const [isTimerPaused, setIsTimerPaused] = useState(false);
@@ -113,11 +110,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
       historyGeneration.current += 1;
     };
   }, []);
-
-  const workoutStartedAtIso = useMemo(
-    () => (workoutStartedAtMs === null ? undefined : new Date(workoutStartedAtMs).toISOString()),
-    [workoutStartedAtMs]
-  );
 
   const startRest = useCallback((seconds: number) => {
     const duration = normalizeExerciseRestSeconds(seconds);
@@ -139,21 +131,32 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     addSet,
     removeSet,
     clearExercises,
-    recoveredDraft,
-    isDraftRecoveryPending: isDraftReadPending,
-    clearDraft: clearPersistedDraft,
-    acceptRecoveredDraft,
-    discardRecoveredDraft,
-  } = useActiveWorkoutState({
-    userId: currentUserId ?? undefined,
-    startTime: workoutStartedAtIso,
-    sessionStartTime: workoutSessionStartedAtMs === null ? undefined : new Date(workoutSessionStartedAtMs).toISOString(),
-    templateId: activeTemplateId,
-    workoutName: workoutName ?? undefined,
-    onSetCompleted: startRest,
-  });
+  } = useActiveWorkoutState({ onSetCompleted: startRest });
 
-  const isDraftRecoveryPending = currentUserId !== null && isDraftReadPending;
+  const restoreDraft = useCallback((draft: WorkoutDraft, exercises: ActiveExercise[]) => {
+    const parsedStart = Date.parse(draft.startTime);
+    const parsedSession = Date.parse(draft.sessionStartTime ?? draft.startTime);
+    const startedAt = Number.isFinite(parsedStart) ? parsedStart : Date.now();
+    setWorkoutStartedAtMs(startedAt);
+    setWorkoutSessionStartedAtMs(Number.isFinite(parsedSession) ? parsedSession : startedAt);
+    setActiveTemplateId(draft.templateId ?? null);
+    const restoredName = draft.workoutName?.trim();
+    if (restoredName) {
+      setWorkoutName(restoredName);
+    }
+    setActiveExercisesWithRef(exercises);
+  }, [setActiveExercisesWithRef]);
+
+  const { isDraftRecoveryPending, didRestoreDraft, clearDraft: clearPersistedDraft, resetDraftRecovery } = useWorkoutDraft({
+    userId: currentUserId,
+    startedAtMs: workoutStartedAtMs,
+    sessionStartedAtMs: workoutSessionStartedAtMs,
+    templateId: activeTemplateId,
+    workoutName,
+    exercises: activeExercises,
+    exercisesRef: activeExercisesRef,
+    onRestore: restoreDraft,
+  });
 
   const hasActiveWorkout = activeExercises.length > 0;
   const prescribedRest = lastRestDuration ?? activeExercises[0]?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
@@ -180,10 +183,10 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     setLastRestDuration(null);
     setActiveTemplateId(null);
     setWorkoutName(null);
-    setDidRestoreDraft(false);
+    resetDraftRecovery();
     setExerciseStopwatchById({});
     setExerciseRestSnapshotById({});
-  }, []);
+  }, [resetDraftRecovery]);
 
   useEffect(() => {
     if (!hasActiveWorkout && workoutStartedAtMs !== null) {
@@ -437,50 +440,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     resetWorkoutSession();
   }, [clearExercises, resetWorkoutSession]);
 
-  const acceptRecoveredDraftWithTimer = useCallback(
-    (recovered: RecoveredDraftState) => {
-      const parsedStartMs = new Date(recovered.draft.startTime).getTime();
-      const sessionStartMs = new Date(recovered.draft.sessionStartTime ?? recovered.draft.startTime).getTime();
-      setWorkoutSessionStartedAtMs(Number.isFinite(sessionStartMs) ? sessionStartMs : parsedStartMs);
-
-      setActiveTemplateId(recovered.draft.templateId ?? null);
-
-      const restoredName = recovered.draft.workoutName?.trim();
-      if (restoredName) {
-        setWorkoutName(restoredName);
-      }
-
-      if (Number.isFinite(parsedStartMs)) {
-        setWorkoutStartedAtMs(parsedStartMs);
-      } else {
-        ensureWorkoutStarted();
-      }
-
-      acceptRecoveredDraft(recovered);
-    },
-    [acceptRecoveredDraft, ensureWorkoutStarted, setActiveTemplateId]
-  );
-
-  // Restore the persisted draft automatically. The previous flow asked for
-  // confirmation through Alert.alert, which is a no-op on react-native-web, so
-  // a browser refresh silently dropped every exercise of the active workout.
-  const hasHandledDraftRecoveryRef = useRef(false);
-
-  useEffect(() => {
-    if (!recoveredDraft || hasHandledDraftRecoveryRef.current) {
-      return;
-    }
-
-    // Never clobber a workout the user has already started in this session.
-    if (activeExercisesRef.current.length > 0) {
-      return;
-    }
-
-    hasHandledDraftRecoveryRef.current = true;
-    setDidRestoreDraft(true);
-    acceptRecoveredDraftWithTimer(recoveredDraft);
-  }, [acceptRecoveredDraftWithTimer, activeExercisesRef, recoveredDraft]);
-
   const latestExerciseName = useMemo(() => {
     const latest = activeExercises[activeExercises.length - 1];
     return latest?.exercise.name ?? null;
@@ -507,12 +466,9 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     moveExercise,
     workoutName,
     setWorkoutName,
-    recoveredDraft,
     isDraftRecoveryPending,
     didRestoreDraft,
     clearDraft,
-    acceptRecoveredDraft: acceptRecoveredDraftWithTimer,
-    discardRecoveredDraft,
     workoutStartedAtMs,
     workoutSessionStartedAtMs,
     pausedElapsedSeconds,
@@ -538,7 +494,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     clearDraft,
     clearWorkout,
     currentUserId,
-    discardRecoveredDraft,
     pausedElapsedSeconds,
     ensureWorkoutStarted,
     getExerciseRestSecondsByExerciseId,
@@ -547,7 +502,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     latestExerciseName,
     markExerciseInteracted,
     moveExercise,
-    recoveredDraft,
     isDraftRecoveryPending,
     didRestoreDraft,
     workoutName,
@@ -569,7 +523,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     toggleTimerPause,
     workoutStartedAtMs,
     workoutSessionStartedAtMs,
-    acceptRecoveredDraftWithTimer,
   ]);
 
   return <WorkoutContext.Provider value={contextValue}>{children}</WorkoutContext.Provider>;

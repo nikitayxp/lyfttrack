@@ -4,6 +4,7 @@ import { decode as decodeBase64 } from 'base64-arraybuffer';
 import { deleteAccountForCurrentSession, supabase } from '@/services/supabase';
 import { getAuthenticatedUserOrThrow, getSessionUserOrThrow } from '@/services/authUserService';
 import { onAuthAccountChange } from '@/services/authSessionStore';
+import { createDataCache } from '@/services/dataCache';
 import type { Tables, TablesInsert, TablesUpdate } from '@/types/database';
 import { resolveAuthAvatarUrl } from '@/utils/authAvatarUrl';
 import { normalizeOptionalId, INPUT_LIMITS, sanitizeText } from '@/utils/inputValidation';
@@ -16,14 +17,11 @@ export type PublicProfileView = Pick<
 >;
 
 const PROFILE_CARD_COLUMNS = 'id, username, avatar_url, visibility, updated_at';
-let profileEpoch = 0;
-let profileCache: { accountId: string; value: ProfileRow; expiresAt: number } | null = null;
-const pendingProfiles = new Map<string, Promise<ProfileRow>>();
+const profileCache = createDataCache(30_000);
+let profileAccountId: string | null = null;
 
 export function invalidateProfileCache(): void {
-  profileEpoch++;
-  profileCache = null;
-  pendingProfiles.clear();
+  profileCache.invalidate();
 }
 
 onAuthAccountChange(invalidateProfileCache);
@@ -316,24 +314,18 @@ async function loadProfile(user: User): Promise<ProfileRow> {
 
 export async function getProfile(): Promise<ProfileRow> {
   const user = await getSessionUserOrThrow();
-  if (profileCache && profileCache.accountId !== user.id) invalidateProfileCache();
-  if (profileCache && profileCache.expiresAt > Date.now()) return profileCache.value;
-  let pending = pendingProfiles.get(user.id);
-  if (!pending) {
-    const epoch = profileEpoch;
-    pending = loadProfile(user).then(async value => {
-      const current = await getSessionUserOrThrow();
-      if (current.id !== user.id) throw new Error('Session changed while loading profile. Please try again.');
-      if (epoch === profileEpoch) profileCache = { accountId: user.id, value, expiresAt: Date.now() + 30_000 };
-      return value;
-    });
-    pendingProfiles.set(user.id, pending);
+  if (profileAccountId !== user.id) {
+    invalidateProfileCache();
+    profileAccountId = user.id;
   }
-  try {
-    return await pending;
-  } finally {
-    if (pendingProfiles.get(user.id) === pending) pendingProfiles.delete(user.id);
-  }
+  return profileCache.get(user.id, 'profile', async () => {
+    const profile = await loadProfile(user);
+    const current = await getSessionUserOrThrow();
+    if (current.id !== user.id) {
+      throw new Error('Session changed while loading profile. Please try again.');
+    }
+    return profile;
+  });
 }
 
 export async function getPublicProfileById(profileId: string): Promise<PublicProfileView | null> {

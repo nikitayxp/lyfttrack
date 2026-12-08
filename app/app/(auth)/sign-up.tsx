@@ -1,4 +1,4 @@
-import { useRef, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { AntDesign, Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import {
@@ -20,7 +20,7 @@ import { AuthFeedback, type AuthFeedbackValue } from '@/components/auth/AuthFeed
 import { AuthLanguageToggle } from '@/components/auth/AuthLanguageToggle';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
 import { AppButton } from '@/components/ui/AppButton';
-import { markTermsAcceptedForOAuth, startGoogleOAuth } from '@/services/authService';
+import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 import { checkUsernameAvailability } from '@/services/profileService';
 import { loadSignUpDraft, saveSignUpDraft } from '@/services/signUpDraft';
 import { supabase } from '@/services/supabase';
@@ -42,13 +42,15 @@ export default function SignUpScreen() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
-  const [googleLoading, setGoogleLoading] = useState(false);
-  const googlePending = useRef(false);
-  const isBusy = loading || googleLoading;
   const [showPassword, setShowPassword] = useState(false);
   const [passwordFocused, setPasswordFocused] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(false);
   const [feedback, setFeedback] = useState<AuthFeedbackValue | null>(null);
+  const { googleLoading, isBusy, handleGooglePress } = useGoogleSignIn(loading, setFeedback, {
+    insecureContext: t('auth.googleSecureContext'),
+    cancelled: t('auth.signUp.googleCancelled'),
+    failed: t('auth.signUp.googleError'),
+  });
   const [usernameChecking, setUsernameChecking] = useState(false);
   const [usernameAvailable, setUsernameAvailable] = useState<boolean | null>(null);
   
@@ -178,30 +180,6 @@ export default function SignUpScreen() {
       });
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function handleGooglePress() {
-    if (isBusy || googlePending.current) return;
-    googlePending.current = true;
-    setGoogleLoading(true);
-    setFeedback(null);
-
-    try {
-      // Legal notice under the button (pattern B) — same park as sign-in.
-      await markTermsAcceptedForOAuth();
-      await startGoogleOAuth();
-    } catch (error) {
-      const message = error instanceof Error && error.message === 'oauth-insecure-context'
-        ? t('auth.googleSecureContext')
-        : error instanceof Error && error.message === 'oauth-cancelled'
-        ? t('auth.signUp.googleCancelled')
-        : t('auth.signUp.googleError');
-
-      setFeedback({ message, type: 'error' });
-    } finally {
-      googlePending.current = false;
-      setGoogleLoading(false);
     }
   }
 

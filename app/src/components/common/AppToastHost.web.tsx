@@ -14,7 +14,7 @@ import { Colors } from '@/constants/Colors';
 import { AbsoluteFill, Radius, Spacing } from '@/constants/Styles';
 import { getTabBarHeight } from '@/constants/tabBar';
 import { useAppToast, type AppToastTone } from '@/context/ToastContext';
-import { createWebOverlayNode } from '@/utils/webOverlayNode';
+import { attachWebOverlayNode, createWebOverlayNode } from '@/utils/webOverlayNode';
 
 const palette = Colors.dark;
 const AUTO_DISMISS_MS = 3800;
@@ -44,16 +44,10 @@ export function AppToastHost({ aboveTabBar = false }: AppToastHostProps) {
   const [portalNode] = useState(() => typeof document === 'undefined' ? null : createWebOverlayNode(99999));
 
   useLayoutEffect(() => {
-    const node = portalNode;
-    if (!node || typeof document === 'undefined' || !toast) {
+    if (!portalNode || !toast) {
       return;
     }
-    document.body.appendChild(node);
-    return () => {
-      if (node.parentNode) {
-        node.parentNode.removeChild(node);
-      }
-    };
+    return attachWebOverlayNode(portalNode);
   }, [portalNode, toast]);
 
   const progress = useSharedValue(1);

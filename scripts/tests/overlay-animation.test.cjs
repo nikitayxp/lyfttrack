@@ -6,16 +6,17 @@ const createSourceLoader = require('./load-source.cjs');
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
 
-function setup(platform = 'web') {
+function setup(platform = 'web', { hasDocument = true } = {}) {
   let toast = null;
   let dismissed = 0;
   const sharedValues = [];
   const animations = [];
   const portalNodes = [];
+  const keyListeners = new Set();
   const body = {
     style: { overscrollBehaviorY: 'auto', overflow: 'visible' },
     children: [],
-    appendChild(node) {
+    append(node) {
       node.parentNode?.removeChild(node);
       this.children.push(node);
       node.parentNode = this;
@@ -28,8 +29,8 @@ function setup(platform = 'web') {
   const document = {
     body,
     documentElement: { style: { overscrollBehaviorY: 'auto' } },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(name, callback) { if (name === 'keydown') keyListeners.add(callback); },
+    removeEventListener(name, callback) { if (name === 'keydown') keyListeners.delete(callback); },
     createElement() {
       const node = { style: {}, attributes: {}, parentNode: null, setAttribute(name, value) { this.attributes[name] = value; } };
       portalNodes.push(node);
@@ -80,9 +81,9 @@ function setup(platform = 'web') {
     'react-i18next': { useTranslation: () => ({ t: key => key }) },
     'react-dom': { createPortal: (children, target) => React.createElement('Portal', { target }, children) },
     '@/context/ToastContext': { useAppToast: () => ({ toast, dismissToast }) },
-  }, { document });
+  }, { document: hasDocument ? document : undefined });
   return {
-    load, sharedValues, animations, portalNodes, document,
+    load, sharedValues, animations, portalNodes, document, keyListeners,
     setToast(value) { toast = value; },
     get dismissed() { return dismissed; },
   };
@@ -144,6 +145,50 @@ test('web confirmation keeps its fade-out and detaches the portal after closing'
   await act(async () => t.mock.timers.tick(140));
   assert.equal(tree.toJSON(), null);
   assert.equal(fixture.document.body.children.length, 0);
+});
+
+test('web overlays keep their layers and leave no nodes after a rapid close and reopen', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const fixture = setup();
+  const { AppToastHost } = fixture.load('app/src/components/common/AppToastHost.web.tsx');
+  const { ConfirmModal } = fixture.load('app/src/components/common/ConfirmModal.web.tsx');
+  let cancelled = 0;
+  const props = { visible: true, title: 'Confirm', confirmLabel: 'Save', cancelLabel: 'Cancel',
+    onConfirm() {}, onCancel() { cancelled++; } };
+  const render = visible => React.createElement(React.Fragment, null,
+    React.createElement(ConfirmModal, { ...props, visible }),
+    React.createElement(AppToastHost));
+  let tree;
+  await act(async () => { tree = create(render(true)); });
+  fixture.setToast({ message: 'Saved', tone: 'info' });
+  await act(async () => tree.update(render(false)));
+  await act(async () => tree.update(render(true)));
+  await act(async () => t.mock.timers.tick(140));
+  const [dialog, toast] = fixture.document.body.children;
+  assert.equal(fixture.document.body.children.length, 2);
+  assert.equal(dialog.attributes.role, 'dialog');
+  assert.ok(Number(toast.style.zIndex) > Number(dialog.style.zIndex));
+  assert.equal(fixture.keyListeners.size, 1);
+  for (const listener of fixture.keyListeners) listener({ key: 'Escape' });
+  assert.equal(cancelled, 1);
+  await act(async () => tree.unmount());
+  assert.deepEqual(fixture.document.body.children, []);
+  assert.equal(fixture.keyListeners.size, 0);
+});
+
+test('web overlays can render when there is no document', async () => {
+  const fixture = setup('web', { hasDocument: false });
+  fixture.setToast({ message: 'Saved', tone: 'info' });
+  const { AppToastHost } = fixture.load('app/src/components/common/AppToastHost.web.tsx');
+  const { ConfirmModal } = fixture.load('app/src/components/common/ConfirmModal.web.tsx');
+  let tree;
+  await act(async () => {
+    tree = create(React.createElement(React.Fragment, null,
+      React.createElement(ConfirmModal, { visible: true, title: 'Confirm', onCancel() {} }),
+      React.createElement(AppToastHost)));
+  });
+  assert.equal(tree.toJSON(), null);
+  await act(async () => tree.unmount());
 });
 
 test('bottom sheet enables input after entry and restores body scrolling after exit', async t => {

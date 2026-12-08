@@ -649,9 +649,6 @@
     },
     "unicorn/numeric-separators-style": {
       "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
-      "count": 1
     }
   },
   "app/src/components/common/BackButton.tsx": {
@@ -666,15 +663,12 @@
   },
   "app/src/components/common/ConfirmModal.web.tsx": {
     "curly": {
-      "count": 5
+      "count": 4
     },
     "react/set-state-in-effect": {
       "count": 1
     },
     "unicorn/numeric-separators-style": {
-      "count": 1
-    },
-    "unicorn/prefer-dom-node-append": {
       "count": 1
     }
   },

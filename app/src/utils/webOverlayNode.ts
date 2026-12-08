@@ -9,3 +9,10 @@ export function createWebOverlayNode(zIndex: number): HTMLDivElement {
   node.style.pointerEvents = 'none';
   return node;
 }
+
+export function attachWebOverlayNode(node: HTMLDivElement): () => void {
+  document.body.append(node);
+  return () => {
+    node.parentNode?.removeChild(node);
+  };
+}

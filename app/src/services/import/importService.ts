@@ -3,17 +3,11 @@ import { getExercisesCatalog } from '@/services/exerciseCatalogService';
 import type { ExerciseCatalogItem } from '@/services/exerciseCatalogService';
 import { buildSetInsertRow } from '@/services/workoutSetPreparation';
 import { supabase } from '@/services/supabase';
-import type { WorkoutSetDraft } from '@/services/workoutSession.types';
 import type { Json } from '@/types/database';
 import { loadAllRows } from '@/services/queryPages';
 import { runPendingMutation } from '@/services/pendingMutationService';
 import { invalidateExerciseCatalogCache, invalidateWorkoutDataCache } from '@/services/dataCache';
 import { INPUT_LIMITS, normalizeWriteText, sanitizeText } from '@/utils/inputValidation';
-import {
-  EXERCISE_EQUIPMENT_FILTER_KEYWORDS,
-  resolveExerciseMuscleKey,
-  type ExerciseEquipmentKey,
-} from '@/constants/exerciseCatalog';
 import {
   collectExerciseTitles,
   parseHevyCsv,
@@ -21,18 +15,10 @@ import {
   type HevyParsedWorkout,
 } from './hevyCsv';
 
+import { collectWorkoutExercises, matchExerciseTitles, matchesStoredExercise, planExerciseResolution, previewExerciseIds } from './importExercises';
+import type { ExerciseMatch, WorkoutExerciseBlock } from './importExercises';
+
 export type ImportSource = 'hevy';
-
-export type ExerciseMatchKind = 'exact' | 'alias' | 'none';
-
-export type ExerciseMatch = {
-  /** The name as it appears in the export. */
-  title: string;
-  exerciseId: string | null;
-  /** The catalogue name we landed on, so the preview can show the pairing. */
-  matchedName: string | null;
-  kind: ExerciseMatchKind;
-};
 
 export type ImportPlan = {
   ownerUserId: string;
@@ -69,357 +55,6 @@ export type ImportSummary = {
   repairedWorkouts: number;
   failedWorkouts: { title: string; startTime: string; reason: string }[];
 };
-
-/**
- * Case, accents and punctuation all vary between an export and our catalogue
- * ("Máquina" vs "maquina", "Rosca Scott (Halter)" vs "Rosca Scott - Halter"),
- * so names are compared on letters and digits alone.
- */
-function normalizeTitle(value: string): string {
-  return value
-    .trim()
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-z0-9]+/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-/** Equipment / spelling bridges shared with the exercise search bar. */
-function applyEquipmentSynonyms(normalized: string): string {
-  return normalized
-    .replace(/\bbarra\b/g, 'bar')
-    .replace(/\btbar\b/g, 't bar')
-    .replace(/\bhalteres?\b/g, 'dumbbell')
-    .replace(/\bmaquina\b/g, 'machine')
-    .replace(/\bpolia\b/g, 'cable');
-}
-
-/**
- * Movement words that mean the same lift in PT and EN.
- * Kept tight on purpose — loose aliases (e.g. bare "press") would cross wires.
- */
-const MOVEMENT_TOKEN_CANONICAL: Record<string, string> = {
-  remada: 'row',
-  row: 'row',
-  rows: 'row',
-  puxada: 'pulldown',
-  pulldown: 'pulldown',
-  pulldowns: 'pulldown',
-  supino: 'bench',
-  bench: 'bench',
-  agachamento: 'squat',
-  squat: 'squat',
-  squats: 'squat',
-  rosca: 'curl',
-  curl: 'curl',
-  curls: 'curl',
-  desenvolvimento: 'press',
-  terra: 'deadlift',
-  deadlift: 'deadlift',
-  stiff: 'rdl',
-  romeno: 'rdl',
-};
-
-const TITLE_STOP_WORDS = new Set([
-  'a',
-  'an',
-  'and',
-  'com',
-  'da',
-  'das',
-  'de',
-  'do',
-  'dos',
-  'e',
-  'em',
-  'in',
-  'na',
-  'nas',
-  'no',
-  'nos',
-  'of',
-  'on',
-  'para',
-  'the',
-]);
-
-/**
- * Sorted significant tokens after PT/EN equipment + movement synonyms.
- * "Remada na Barra T" and "T-Bar Row" both become "bar row t".
- */
-export function titleTokenKey(value: string): string {
-  const normalized = applyEquipmentSynonyms(normalizeTitle(value));
-  const tokens = normalized
-    .split(' ')
-    .filter(Boolean)
-    .map((token) => MOVEMENT_TOKEN_CANONICAL[token] ?? token)
-    .filter((token) => token.length > 0 && !TITLE_STOP_WORDS.has(token));
-
-  return [...new Set(tokens)].sort().join(' ');
-}
-
-function isShortenedTokenKey(aliasKey: string, canonicalKey: string): boolean {
-  if (!aliasKey || !canonicalKey || aliasKey === canonicalKey) {
-    return false;
-  }
-
-  const aliasTokens = aliasKey.split(' ');
-  const canonicalTokens = canonicalKey.split(' ');
-
-  if (aliasTokens.length >= canonicalTokens.length) {
-    return false;
-  }
-
-  const canonicalSet = new Set(canonicalTokens);
-  return aliasTokens.every((token) => canonicalSet.has(token));
-}
-
-function inferEquipmentKey(title: string): ExerciseEquipmentKey | null {
-  const normalized = applyEquipmentSynonyms(normalizeTitle(title));
-
-  // T-bar / landmine style titles mention "bar" and must not become "machine"
-  // just because Hevy's export sometimes says "maquina" nearby in other rows.
-  if (/\bt\b/.test(normalized) && /\bbar\b/.test(normalized)) {
-    return 'barbell';
-  }
-
-  for (const [key, keywords] of Object.entries(EXERCISE_EQUIPMENT_FILTER_KEYWORDS)) {
-    for (const keyword of keywords) {
-      const needle = applyEquipmentSynonyms(normalizeTitle(keyword.replace(/_/g, ' ')));
-      if (needle.length > 2 && normalized.includes(needle)) {
-        return key as ExerciseEquipmentKey;
-      }
-    }
-  }
-
-  return null;
-}
-
-function catalogQuality(item: ExerciseCatalogItem): number {
-  let score = item.is_custom ? 0 : 80;
-  if (item.listed !== false) score += 50;
-  if (item.name_en) score += 20;
-  if (item.name_pt) score += 20;
-  return score;
-}
-
-function preferCatalogItem(candidate: ExerciseCatalogItem, current: ExerciseCatalogItem | undefined): boolean {
-  if (!current) return true;
-  return catalogQuality(candidate) > catalogQuality(current);
-}
-
-function indexCatalog(catalog: ExerciseCatalogItem[]) {
-  const exact = new Map<string, ExerciseCatalogItem>();
-  const byAlias = new Map<string, ExerciseCatalogItem>();
-  const byTokens = new Map<string, ExerciseCatalogItem>();
-
-  for (const item of catalog) {
-    for (const name of [item.name, item.name_en, item.name_pt]) {
-      if (!name) continue;
-
-      const exactKey = normalizeTitle(name);
-      if (exactKey && preferCatalogItem(item, exact.get(exactKey))) {
-        exact.set(exactKey, item);
-      }
-
-      const tokenKey = titleTokenKey(name);
-      if (tokenKey && preferCatalogItem(item, byTokens.get(tokenKey))) {
-        byTokens.set(tokenKey, item);
-      }
-    }
-
-    const ownTokenKeys = [item.name, item.name_en, item.name_pt]
-      .filter((name): name is string => Boolean(name))
-      .map((name) => titleTokenKey(name))
-      .filter(Boolean);
-
-    for (const alias of item.aliases ?? []) {
-      if (!alias) continue;
-      const aliasTokenKey = titleTokenKey(alias);
-      if (ownTokenKeys.some((key) => isShortenedTokenKey(aliasTokenKey, key))) {
-        continue;
-      }
-      const aliasKey = normalizeTitle(alias);
-      if (aliasKey && preferCatalogItem(item, byAlias.get(aliasKey))) {
-        byAlias.set(aliasKey, item);
-      }
-      if (aliasTokenKey && preferCatalogItem(item, byTokens.get(aliasTokenKey))) {
-        byTokens.set(aliasTokenKey, item);
-      }
-    }
-  }
-
-  return { exact, byAlias, byTokens };
-}
-
-function splitCollapsedHevyTitles(matches: ExerciseMatch[]): ExerciseMatch[] {
-  const indicesByExerciseId = new Map<string, number[]>();
-
-  matches.forEach((match, index) => {
-    if (!match.exerciseId) {
-      return;
-    }
-
-    const indices = indicesByExerciseId.get(match.exerciseId) ?? [];
-    indices.push(index);
-    indicesByExerciseId.set(match.exerciseId, indices);
-  });
-
-  const result = matches.map((match) => ({ ...match }));
-
-  for (const indices of indicesByExerciseId.values()) {
-    const tokenKeys = new Set(indices.map((index) => titleTokenKey(result[index].title)));
-    if (tokenKeys.size <= 1) {
-      continue;
-    }
-
-    let keepIndex = indices[0];
-    let keepScore = -1;
-
-    for (const index of indices) {
-      const titleKey = titleTokenKey(result[index].title);
-      const catalogKey = result[index].matchedName ? titleTokenKey(result[index].matchedName as string) : '';
-      const score =
-        (result[index].kind === 'exact' ? 100 : 0) +
-        (titleKey === catalogKey ? 50 : 0) +
-        titleKey.split(' ').length;
-
-      if (score > keepScore) {
-        keepScore = score;
-        keepIndex = index;
-      }
-    }
-
-    const keepTokenKey = titleTokenKey(result[keepIndex].title);
-
-    for (const index of indices) {
-      if (titleTokenKey(result[index].title) === keepTokenKey) {
-        continue;
-      }
-
-      result[index] = {
-        title: result[index].title,
-        exerciseId: null,
-        matchedName: null,
-        kind: 'none',
-      };
-    }
-  }
-
-  return result;
-}
-
-/**
- * Match Hevy titles to the catalogue.
- *
- * 1. Exact letters/digits after normalisation ("Supino - Barra" = "Supino (Barra)").
- * 2. Catalogue aliases (listed winners keep unlisted Hevy names).
- * 3. Token alias: same significant words after PT/EN synonyms
- *    ("Remada na Barra T" = "T-Bar Row"). Still requires the *same* set of
- *    movement+equipment tokens, so "Supino Máquina" never lands on "Supino Barra".
- */
-export function matchExerciseTitles(
-  titles: string[],
-  catalog: ExerciseCatalogItem[]
-): ExerciseMatch[] {
-  const { exact, byAlias, byTokens } = indexCatalog(catalog);
-
-  const matches = titles.map((title) => {
-    const exactHit = exact.get(normalizeTitle(title));
-    if (exactHit) {
-      return {
-        title,
-        exerciseId: exactHit.id,
-        matchedName: exactHit.name,
-        kind: 'exact' as const,
-      };
-    }
-
-    const aliasHit = byAlias.get(normalizeTitle(title));
-    if (aliasHit) {
-      return {
-        title,
-        exerciseId: aliasHit.id,
-        matchedName: aliasHit.name,
-        kind: 'alias' as const,
-      };
-    }
-
-    const tokenHit = byTokens.get(titleTokenKey(title));
-    if (tokenHit) {
-      return {
-        title,
-        exerciseId: tokenHit.id,
-        matchedName: tokenHit.name,
-        kind: 'alias' as const,
-      };
-    }
-
-    return { title, exerciseId: null, matchedName: null, kind: 'none' as const };
-  });
-
-  return splitCollapsedHevyTitles(matches);
-}
-
-// ponytail: import matching checks (no test runner in app/)
-if (typeof __DEV__ !== 'undefined' && __DEV__) {
-  console.assert(
-    titleTokenKey('Remada na Barra T') === titleTokenKey('T-Bar Row'),
-    'Remada na Barra T ↔ T-Bar Row tokens'
-  );
-  console.assert(
-    titleTokenKey('Remada na Barra T') === titleTokenKey('Remada T-Bar'),
-    'Remada na Barra T ↔ Remada T-Bar tokens'
-  );
-  console.assert(
-    titleTokenKey('Supino Maquina') !== titleTokenKey('Supino Barra'),
-    'machine bench must not equal barbell bench'
-  );
-  console.assert(
-    titleTokenKey('Puxada alta na polia (maquina)') !== titleTokenKey('Puxada alta (maquina)'),
-    'polia machine pulldown must not equal machine pulldown'
-  );
-
-  const latPulldown = {
-    id: 'lat-pulldown-machine',
-    name: 'Lat Pulldown (Machine)',
-    name_en: 'Lat Pulldown (Machine)',
-    name_pt: 'Puxada Alta na Polia (Máquina)',
-    aliases: ['Puxada Alta (Máquina)', 'Puxada Alta (Maquina)'],
-    is_custom: false,
-    listed: true,
-  } as ExerciseCatalogItem;
-
-  const pulldownMatches = matchExerciseTitles(
-    ['Puxada alta na polia (maquina)', 'Puxada alta (maquina)'],
-    [latPulldown]
-  );
-  console.assert(
-    pulldownMatches[0]?.exerciseId === latPulldown.id && pulldownMatches[0]?.kind === 'exact',
-    'full polia title still maps to lat pulldown'
-  );
-  console.assert(
-    pulldownMatches[1]?.kind === 'none' && pulldownMatches[1]?.exerciseId === null,
-    'short machine pulldown must not collapse onto the polia row'
-  );
-
-  const tBar = {
-    id: 't-bar',
-    name: 'T-Bar Row',
-    name_en: 'T-Bar Row',
-    name_pt: 'Remada na Barra T',
-    aliases: ['Remada T-Bar'],
-    is_custom: false,
-    listed: true,
-  } as ExerciseCatalogItem;
-  const tBarMatches = matchExerciseTitles(['Remada na Barra T', 'T-Bar Row'], [tBar]);
-  console.assert(
-    tBarMatches.every((match) => match.exerciseId === tBar.id),
-    'PT and EN t-bar titles stay the same exercise'
-  );
-}
 
 async function findExistingWorkouts(
   startTimes: string[], userId: string
@@ -512,11 +147,7 @@ async function buildRepairChanges(
   }
 
   const storedByWorkout = snapshotExercises ?? await loadStoredWorkoutExercises([...existing.values()].map((row) => row.id));
-  const idByTitle = new Map<string, string>();
-
-  for (const match of matches) {
-    idByTitle.set(match.title, match.exerciseId ?? `custom:${titleTokenKey(match.title)}`);
-  }
+  const idByTitle = previewExerciseIds(matches);
 
   const changes: RepairChange[] = [];
   const duplicates = new Set(duplicateStartTimes);
@@ -534,24 +165,7 @@ async function buildRepairChanges(
     const desired = collectWorkoutExercises(workout, idByTitle);
     const stored = storedByWorkout.get(storedWorkout.id) ?? [];
     const sameLength = desired.length === stored.length;
-    const sameIds =
-      sameLength &&
-      desired.every((block, index) => {
-        const current = stored[index];
-        if (!current) {
-          return false;
-        }
-
-        if (block.exerciseId === current.exerciseId) {
-          return true;
-        }
-
-        if (block.exerciseId.startsWith('custom:')) {
-          return titleTokenKey(current.name) === block.exerciseId.slice('custom:'.length);
-        }
-
-        return false;
-      });
+    const sameIds = sameLength && desired.every((block, index) => matchesStoredExercise(block.exerciseId, stored[index]));
 
     if (sameIds) {
       continue;
@@ -569,12 +183,7 @@ async function buildRepairChanges(
 
     desired.forEach((block, index) => {
       const current = stored[index];
-      if (
-        current &&
-        (block.exerciseId === current.exerciseId ||
-          (block.exerciseId.startsWith('custom:') &&
-            titleTokenKey(current.name) === block.exerciseId.slice('custom:'.length)))
-      ) {
+      if (matchesStoredExercise(block.exerciseId, current)) {
         return;
       }
 
@@ -673,25 +282,7 @@ async function resolveExerciseIds(
   plan: ImportPlan,
   userId: string
 ): Promise<{ idByTitle: Map<string, string>; created: number }> {
-  const idByTitle = new Map<string, string>();
-  const toCreate: { title: string; input: { name: string; muscleGroup: string | null; equipment: ExerciseEquipmentKey | null } }[] = [];
-
-  for (const match of plan.matches) {
-    if (match.exerciseId) {
-      idByTitle.set(match.title, match.exerciseId);
-      continue;
-    }
-
-    // Nothing in the catalogue answers to this name, so the history keeps it as
-    // the user's own exercise rather than being quietly dropped.
-    const muscleKey = resolveExerciseMuscleKey({ name: match.title });
-    const equipmentKey = inferEquipmentKey(match.title);
-
-    toCreate.push({
-      title: match.title,
-      input: { name: match.title, muscleGroup: muscleKey ?? null, equipment: equipmentKey ?? null },
-    });
-  }
+  const { idByTitle, toCreate } = planExerciseResolution(plan.matches);
 
   if (toCreate.length === 0) {
     return { idByTitle, created: 0 };
@@ -699,11 +290,7 @@ async function resolveExerciseIds(
 
   const { data, error } = await supabase.rpc('ensure_import_exercises', {
     p_expected_user_id: userId,
-    p_exercises: toCreate.map((entry) => ({
-      name: sanitizeText(entry.input.name, { maxLength: INPUT_LIMITS.nameMax, allowEmpty: false }),
-      muscle_group: entry.input.muscleGroup,
-      equipment: entry.input.equipment,
-    })),
+    p_exercises: toCreate.map(entry => entry.row),
   });
   if (!error) invalidateExerciseCatalogCache(userId);
   if (error || !data || typeof data !== 'object' || Array.isArray(data)) {
@@ -715,53 +302,6 @@ async function resolveExerciseIds(
   }
   toCreate.forEach((entry, index) => idByTitle.set(entry.title, ids[index] as string));
   return { idByTitle, created: typeof data.created === 'number' ? data.created : 0 };
-}
-
-type WorkoutExerciseBlock = {
-  exerciseId: string;
-  notes: string | null;
-  sets: WorkoutSetDraft[];
-};
-
-/**
- * Group a parsed workout into the exercises it touches, in first-seen order,
- * merging repeat appearances of the same exercise under one block (mirrors the
- * single-workout path, where workout_exercises is unique per exercise).
- */
-function collectWorkoutExercises(
-  workout: HevyParsedWorkout,
-  idByTitle: Map<string, string>
-): WorkoutExerciseBlock[] {
-  const blocks: WorkoutExerciseBlock[] = [];
-  const blockByExerciseId = new Map<string, WorkoutExerciseBlock>();
-
-  for (const exercise of workout.exercises) {
-    const exerciseId = idByTitle.get(exercise.title);
-    if (!exerciseId) throw new Error(`Exercise mapping missing: ${exercise.title}`);
-
-    let block = blockByExerciseId.get(exerciseId);
-    if (!block) {
-      block = { exerciseId, notes: null, sets: [] };
-      blockByExerciseId.set(exerciseId, block);
-      blocks.push(block);
-    }
-
-    if (exercise.notes && !block.notes) {
-      block.notes = exercise.notes;
-    }
-
-    for (const set of exercise.sets) {
-      block.sets.push({
-        exerciseId,
-        setNumber: set.setNumber,
-        weight: set.weightKg,
-        reps: set.reps,
-        setType: set.setType,
-      });
-    }
-  }
-
-  return blocks;
 }
 
 const IMPORT_BATCH_SIZE = 20;

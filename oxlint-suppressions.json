@@ -1028,34 +1028,19 @@
   },
   "app/src/services/import/importService.ts": {
     "curly": {
-      "count": 18
+      "count": 11
     },
     "import/consistent-type-specifier-style": {
-      "count": 3
-    },
-    "no-console": {
-      "count": 7
+      "count": 2
     },
     "no-promise-executor-return": {
       "count": 1
     },
-    "quality/no-array-filter-map": {
-      "count": 2
-    },
-    "quality/no-known-value-widening": {
-      "count": 1
-    },
-    "typescript/no-unnecessary-type-assertion": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 5
+      "count": 2
     },
     "unicorn/prefer-at": {
       "count": 1
-    },
-    "unicorn/prefer-string-replace-all": {
-      "count": 9
     }
   },
   "app/src/services/measurementService.ts": {

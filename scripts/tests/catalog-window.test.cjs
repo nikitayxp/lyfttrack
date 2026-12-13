@@ -27,6 +27,7 @@ test('the workout catalogue leaves exercise rows to the virtualized viewport', a
     '@/constants/theme': loadSource()('app/src/constants/Colors.ts'),
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {}, Spacing: {} },
     '@/context/PreferencesContext': { usePreferences: () => ({ language: 'pt' }) },
+    '@/context/WorkoutContext': { useWorkoutContext: () => ({ hasActiveWorkout: false }) },
     '@/context/ToastContext': { useAppToast: () => ({ showToast: toast }) },
     '@/components/common/DismissibleBottomSheet': { DismissibleBottomSheet: ({ visible, children }) => visible ? children : null },
     '@/components/common/ExerciseThumbnail': { ExerciseThumbnail: () => React.createElement('Thumbnail') },

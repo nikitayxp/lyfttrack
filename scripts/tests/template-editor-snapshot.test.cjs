@@ -34,6 +34,7 @@ async function setup(t, options = {}) {
     '@/constants/theme': loadSource()('app/src/constants/Colors.ts'),
     '@/constants/Styles': { ACTIVE_OPACITY: 0.8, Radius: {}, Spacing: {} },
     '@/context/PreferencesContext': { usePreferences: () => ({ language: 'pt' }) },
+    '@/context/WorkoutContext': { useWorkoutContext: () => ({ hasActiveWorkout: options.hasActiveWorkout ?? false }) },
     '@/context/ToastContext': { useAppToast: () => ({ showToast: toast }) },
     '@/components/common/DismissibleBottomSheet': { DismissibleBottomSheet: ({ visible, children }) => visible ? children : null },
     '@/components/common/ExerciseThumbnail': { ExerciseThumbnail: () => null },
@@ -53,11 +54,20 @@ async function setup(t, options = {}) {
   await act(async () => { tree = create(React.createElement(Screen)); });
   t.after(async () => { await act(async () => tree.unmount()); });
   const button = label => tree.root.findAllByType('Button').find(b => b.props.accessibilityLabel === label);
+  const resume = button('workout.minimizedResumeA11y');
   await act(async () => button('workout.templatesModeLabel').props.onPress());
   const edit = index => tree.root.findAllByType('Button').filter(b => b.props.accessibilityLabel === 'workout.editTemplateA11y')[index].props.onPress();
   const name = () => tree.root.findAllByType('Input').find(input => input.props.accessibilityLabel === 'accessibility.templateName');
-  return { button, edit, name, saves, creations, original, second };
+  return { resume, button, edit, name, saves, creations, original, second };
 }
+
+test('an active workout can be resumed and templates can be edited without starting another workout', async t => {
+  const { resume, button, edit, name, original } = await setup(t, { hasActiveWorkout: true });
+  assert.ok(resume);
+  assert.equal(button(original.name).props.disabled, true);
+  await act(async () => edit(0));
+  assert.equal(name().props.value, original.name);
+});
 
 test('saving the template editor passes the snapshot captured when editing began', async t => {
   const { button, edit, name, saves, original } = await setup(t);

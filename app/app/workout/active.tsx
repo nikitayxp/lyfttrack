@@ -172,7 +172,7 @@ export default function ActiveWorkout() {
   const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
   const finishSubmittingRef = useRef(false);
-  const finishDisabled = isSubmitting || !finishPreview?.setCount;
+  const finishDisabled = isSubmitting || !finishPreview?.canSave;
   const [hasManualWorkoutTitle, setHasManualWorkoutTitle] = useState(false);
   // Kept in the workout context so it survives a refresh through the draft.
   const workoutTitleInput = workoutName ?? t('workout.defaultActiveWorkoutName');
@@ -337,7 +337,7 @@ export default function ActiveWorkout() {
   }
 
   async function handleFinishWorkout() {
-    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0) {
+    if (finishSubmittingRef.current || !finishPreview?.canSave) {
       return;
     }
 
@@ -965,7 +965,37 @@ export default function ActiveWorkout() {
             maxLength={INPUT_LIMITS.nameMax}
           />
 
-          {finishPreview && (
+          {finishPreview && finishPreview.uncheckedCount > 0 && (
+            <View style={styles.finishPreview}>
+              <Text style={styles.uncheckedQuestion}>
+                {t('workout.uncheckedQuestion', { count: finishPreview.uncheckedCount })}
+              </Text>
+              <View style={styles.modalButtonRow} accessibilityRole="radiogroup" accessibilityLabel={t('workout.uncheckedQuestion', { count: finishPreview.uncheckedCount })}>
+                {[false, true].map(include => {
+                  const selected = finishPreview.includeUnchecked === include;
+                  return (
+                    <TouchableOpacity
+                      key={String(include)}
+                      accessibilityRole="radio"
+                      aria-checked={selected}
+                      accessibilityLabel={t(include ? 'workout.includeUnchecked' : 'workout.excludeUnchecked')}
+                      disabled={isSubmitting}
+                      style={[styles.modalCancelButton, selected && styles.selectedChoice]}
+                      onPress={() => {
+                        setFinishError(null);
+                        setFinishPreview(prepareWorkoutFinish(activeExercisesRef.current, include));
+                      }}
+                    >
+                      <Text style={styles.modalCancelButtonText}>
+                        {selected ? '✓ ' : ''}{t(include ? 'workout.includeUnchecked' : 'workout.excludeUnchecked')}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
+          )}
+          {finishPreview && !finishPreview.needsChoice && (
             <View style={styles.finishPreview}>
               <Text style={styles.modalOptionLabel}>{t('workout.finishPreviewTitle')}</Text>
               {finishPreview.setCount === 0 ? (
@@ -2042,12 +2072,22 @@ const styles = StyleSheet.create({
     backgroundColor: palette.accent,
   },
   modalCreateButtonDisabled: {
-    opacity: 0.75,
+    opacity: 0.5,
   },
   modalCreateButtonText: {
     color: palette.bgPrimary,
     fontSize: 15,
     fontWeight: '800',
+  },
+  uncheckedQuestion: {
+    fontSize: 16,
+    fontWeight: '600',
+    lineHeight: 22,
+    color: palette.textPrimary,
+  },
+  selectedChoice: {
+    borderColor: palette.accentLight,
+    backgroundColor: palette.accentSoft,
   },
   finishPreview: {
     gap: 4,

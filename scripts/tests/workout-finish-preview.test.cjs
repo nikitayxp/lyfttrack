@@ -25,7 +25,7 @@ test('the finish preview counts exactly the sets that will be saved', () => {
     { exercise: { id: 'row', name: 'Row' }, sets: [empty] },
   ];
 
-  const preview = prepareWorkoutFinish(exercises);
+  const preview = prepareWorkoutFinish(exercises, true);
   const saved = toCompletedSetDrafts(preview.setDrafts);
   assert.equal(preview.setCount, saved.length);
   assert.equal(preview.setCount, 2);
@@ -38,4 +38,33 @@ test('the finish preview counts exactly the sets that will be saved', () => {
   assert.equal(saved[1].setType, 'warmup');
   assert.equal(sets[0].completed, false);
   assert.equal(prepareWorkoutFinish([]).setCount, 0);
+});
+
+test('including unchecked entries is an explicit choice and never changes the draft', () => {
+  const { prepareWorkoutFinish } = load('app/src/utils/workoutFinishPreview.ts');
+  const filled = { set_number: 1, weight: 20, reps: 12, weightInput: '20', repsInput: '12', completed: false };
+  const blank = { set_number: 2, weightInput: ' ', repsInput: '', rirInput: '2', completed: false };
+  const exercises = [
+    { exercise: { id: 'a', name: 'Bench' }, sets: [{ ...filled, completed: true }] },
+    { exercise: { id: 'b', name: 'Row' }, sets: [filled, blank], notes: 'Slow' },
+  ];
+  const pending = prepareWorkoutFinish(exercises);
+  assert.equal(pending.uncheckedCount, 1);
+  assert.equal(pending.canSave, false);
+  const checked = prepareWorkoutFinish(exercises, false);
+  assert.equal(checked.canSave, true);
+  assert.equal(checked.setCount, 1);
+  assert.equal(checked.totalVolume, 240);
+  assert.equal(checked.exerciseNames.length, 1);
+  assert.equal(checked.setDrafts[1].completed, false);
+  const all = prepareWorkoutFinish(exercises, true);
+  assert.equal(all.canSave, true);
+  assert.equal(all.totalVolume, 480);
+  assert.equal(all.exerciseNames.length, 2);
+  assert.equal(all.notesByExerciseId.b, 'Slow');
+  assert.equal(all.setDrafts[2].completed, false);
+  assert.equal(filled.completed, false);
+  assert.equal(prepareWorkoutFinish([exercises[1]], false).canSave, false);
+  assert.equal(prepareWorkoutFinish([exercises[0]]).canSave, true);
+  assert.equal(prepareWorkoutFinish([]).canSave, false);
 });

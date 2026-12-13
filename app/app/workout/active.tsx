@@ -66,6 +66,7 @@ import {
 import { formatPreviousSetLabel, previousColumnWidthForSets, previousLabelFontSize, previousSetForRow } from '@/utils/previousPerformance';
 import { getWorkoutTableLayout, WORKOUT_TABLE_COLUMNS } from '@/utils/workoutTableLayout';
 import { showAlert } from '@/utils/showAlert';
+import { countSetsByExercise, reviewRepeatedExercises } from '@/utils/repeatedExercises';
 import { prepareWorkoutFinish } from '@/utils/workoutFinishPreview';
 import type { SummaryExercise } from '@/utils/workoutFinishPreview';
 
@@ -317,8 +318,23 @@ export default function ActiveWorkout() {
     []
   );
 
+  const [reviewingRepeat, setReviewingRepeat] = useState(false);
+  const repeat = reviewingRepeat ? reviewRepeatedExercises(activeExercises) : null;
+  const setCounts = useMemo(() => countSetsByExercise(activeExercises), [activeExercises]);
+
   const openFinishModal = useCallback(() => {
     if (isSubmitting) {
+      return;
+    }
+
+    const duplicate = reviewRepeatedExercises(activeExercisesRef.current);
+    if (duplicate) {
+      if (duplicate.error) {
+        const name = getLocalizedExerciseName(duplicate.exercise, language);
+        showAlert(showToast, name, t(duplicate.error === 'notes' ? 'workout.repeatNotesLimit' : 'workout.repeatSetsLimit', { name }), 'error');
+      } else {
+        setReviewingRepeat(true);
+      }
       return;
     }
 
@@ -328,7 +344,7 @@ export default function ActiveWorkout() {
 
     setFinishError(null);
     setFinishPreview(prepareWorkoutFinish(activeExercisesRef.current));
-  }, [activeExercisesRef, isSubmitting, setWorkoutTitleInput, t, workoutTitleInput]);
+  }, [activeExercisesRef, isSubmitting, language, setWorkoutTitleInput, showToast, t, workoutTitleInput]);
 
   function closeFinishModal() {
     if (!finishSubmittingRef.current) {
@@ -921,12 +937,13 @@ export default function ActiveWorkout() {
                   <TouchableOpacity
                     style={styles.addSetButton}
                     activeOpacity={ACTIVE_OPACITY}
+                    disabled={(setCounts.get(exercise.exercise.id) ?? 0) >= INPUT_LIMITS.setNumberMax}
                     onPress={() => addSet(exercise.id)}
                     accessibilityRole="button"
                     accessibilityLabel={t('accessibility.addSet', { defaultValue: 'Add set' })}
                   >
                     <Ionicons name="add" size={16} color={palette.textSecondary} />
-                    <Text style={styles.addSetText}>{t('workout.addSetAction')}</Text>
+                    <Text style={styles.addSetText}>{t((setCounts.get(exercise.exercise.id) ?? 0) >= INPUT_LIMITS.setNumberMax ? 'workout.setLimit' : 'workout.addSetAction')}</Text>
                   </TouchableOpacity>
                 </View>
               );
@@ -1142,6 +1159,8 @@ export default function ActiveWorkout() {
                 ) : null}
                 renderItem={({ item: exercise }) => {
                   const exerciseLabel = getLocalizedExerciseName(exercise, language);
+                  const existing = setCounts.has(exercise.id);
+                  const atLimit = (setCounts.get(exercise.id) ?? 0) >= INPUT_LIMITS.setNumberMax;
                   return (
                     <View style={styles.modalExerciseRow}>
                       <TouchableOpacity
@@ -1157,26 +1176,35 @@ export default function ActiveWorkout() {
                         <ExerciseThumbnail exercise={exercise} size={34} />
                         <View style={styles.modalExerciseTextWrap}>
                           <Text style={styles.modalExerciseName}>{exerciseLabel}</Text>
+                          {existing && <Text style={styles.alreadyInWorkout}>{t('workout.alreadyInWorkout')}</Text>}
                           <Text style={styles.modalExerciseMeta}>
                             {getCatalogMuscleLabel(exercise, language, t)} - {getExerciseEquipmentLabel(exercise)}
                           </Text>
                         </View>
                       </TouchableOpacity>
                       <TouchableOpacity
-                        style={styles.modalExerciseAddButton}
+                        style={existing ? styles.appendSetButton : styles.modalExerciseAddButton}
+                        disabled={atLimit}
                         activeOpacity={ACTIVE_OPACITY}
                         hitSlop={HIT_SLOP}
                         accessibilityRole="button"
-                        accessibilityLabel={t('accessibility.addSpecificExercise', {
+                        accessibilityLabel={existing ? t('workout.appendSet', { name: exerciseLabel }) : t('accessibility.addSpecificExercise', {
                           name: exerciseLabel,
                           defaultValue: 'Add exercise',
                         })}
                         onPress={() => {
                           addExercise(exercise);
                           closeExercisePicker();
+                          if (existing) {
+                            showToast({ message: t('workout.appendedSet', { name: exerciseLabel }), tone: 'info' });
+                          }
                         }}
                       >
-                        <Ionicons name="add-circle-outline" size={26} color={palette.accent} />
+                        {existing ? (
+                          <Text style={styles.alreadyInWorkout}>{t(atLimit ? 'workout.setLimit' : 'workout.oneMoreSet')}</Text>
+                        ) : (
+                          <Ionicons name="add-circle-outline" size={26} color={palette.accent} />
+                        )}
                       </TouchableOpacity>
                     </View>
                   );
@@ -1244,6 +1272,21 @@ export default function ActiveWorkout() {
         prExerciseIds={finishSummary?.prExerciseIds ?? []}
         prCheckFailed={finishSummary?.prCheckFailed}
         onShareAndFinish={handleShareAndFinish}
+      />
+
+      <ConfirmModal
+        visible={Boolean(repeat && !repeat.error)}
+        title={t('workout.repeatTitle', { name: repeat ? getLocalizedExerciseName(repeat.exercise, language) : '' })}
+        description={t('workout.repeatDescription')}
+        confirmLabel={t('workout.mergeCards')}
+        cancelLabel={t('common.cancel')}
+        tone="primary"
+        icon="layers-outline"
+        onCancel={() => setReviewingRepeat(false)}
+        onConfirm={() => {
+          setActiveExercisesWithRef(current => reviewRepeatedExercises(current)?.blocks ?? current);
+          setReviewingRepeat(false);
+        }}
       />
 
       <ConfirmModal
@@ -1958,6 +2001,17 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingRight: 8,
     minWidth: 0,
+  },
+  alreadyInWorkout: {
+    color: palette.accentLight,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  appendSetButton: {
+    minHeight: 44,
+    minWidth: 64,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   modalExerciseAddButton: {
     width: 44,

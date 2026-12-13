@@ -9,6 +9,7 @@ import {
   toSafeInteger,
   toSafeNumber,
 } from '@/utils/inputValidation';
+import { countSetsByExercise } from '@/utils/repeatedExercises';
 import { DEFAULT_REST_SECONDS, normalizeExerciseRestSeconds } from '@/utils/workoutRest';
 
 
@@ -338,6 +339,10 @@ export function useActiveWorkoutState({ onSetCompleted }: { onSetCompleted?: (re
       currentValue.map((exercise) => {
         if (exercise.id !== exerciseId) return exercise;
 
+        const count = countSetsByExercise(currentValue).get(exercise.exercise.id) ?? 0;
+        if (count >= INPUT_LIMITS.setNumberMax) {
+          return exercise;
+        }
         const nextSetNumber = (exercise.sets[exercise.sets.length - 1]?.set_number ?? exercise.sets.length) + 1;
         return {
           ...exercise,

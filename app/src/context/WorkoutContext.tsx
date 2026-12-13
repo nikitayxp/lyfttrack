@@ -385,10 +385,17 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
 
   const addExerciseToWorkout = useCallback(
     (exercise: ExerciseRow) => {
+      const existing = activeExercisesRef.current.find(block => block.exercise.id === exercise.id);
+      if (existing) {
+        addSet(existing.id);
+        return;
+      }
       ensureWorkoutStarted();
       const block = createExerciseBlock(exercise);
       const generation = historyGenerationRef.current;
-      setActiveExercisesWithRef((currentValue) => [...currentValue, block]);
+      setActiveExercisesWithRef(current => current.some(item => item.exercise.id === exercise.id)
+        ? current
+        : [...current, block]);
 
       getPreviousExercisePerformance(exercise.id, null)
         .then((previousSets) => {
@@ -407,7 +414,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
         })
         .catch(() => {});
     },
-    [ensureWorkoutStarted, setActiveExercisesWithRef]
+    [activeExercisesRef, addSet, ensureWorkoutStarted, setActiveExercisesWithRef]
   );
 
   const clearWorkout = useCallback(() => {

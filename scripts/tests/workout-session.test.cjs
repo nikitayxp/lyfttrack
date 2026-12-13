@@ -340,6 +340,29 @@ for (const [name, edit] of [
   });
 }
 
+test('adding a set respects the storage limit across repeated blocks', async t => {
+  const app = await setup(t);
+  const a = { ...exercise('press'), sets: Array.from({ length: 99 }, (_, i) => ({ id: String(i), set_number: i + 1 })) };
+  const b = { ...exercise('press'), id: 'later', sets: [{ id: 'last', set_number: 1 }] };
+  await app.run(c => c.setActiveExercisesWithRef([a, b]));
+  await app.run(c => c.addSet(b.id));
+  await app.run(c => c.addExercise(a.exercise));
+  assert.deepEqual(Array.from(app.current.activeExercises, block => block.sets.length), [99, 1]);
+});
+
+test('adding the same exercise from the picker adds one set to the original block', async t => {
+  const app = await setup(t);
+  const original = exercise('press');
+  await app.run(c => c.setActiveExercisesWithRef([original, exercise('row')]));
+  await app.run(c => c.addExercise(original.exercise));
+  assert.equal(app.current.activeExercises.length, 2);
+  const first = app.current.activeExercises[0];
+  assert.equal(first.id, original.id);
+  assert.equal(first.notes, original.notes);
+  assert.equal(first.sets.length, 1);
+  assert.equal(first.sets[0].set_number, 1);
+});
+
 test('late history follows its block after reordering', async t => {
   const history = deferred();
   const app = await setup(t, { getPerformance: () => history.promise });

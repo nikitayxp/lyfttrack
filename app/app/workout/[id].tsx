@@ -77,11 +77,7 @@ function formatNumericValue(value: number | null, mode: 'decimal' | 'integer'): 
     return `${Math.trunc(value)}`;
   }
 
-  if (Number.isInteger(value)) {
-    return `${value}`;
-  }
-
-  return value.toFixed(1);
+  return String(Number(value.toFixed(2)));
 }
 
 function formatRirValue(rir: number | null, setType: WorkoutSetType): string {

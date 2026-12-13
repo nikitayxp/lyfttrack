@@ -32,7 +32,7 @@ function TrophyRow({ record: item, language, onSelect }: { record: AllTimePR; la
         <Text style={styles.date}>{formatTrophyDate(item.achievedAt, language)}</Text>
       </View>
       <View style={styles.recordScore}>
-        <Text style={styles.rowWeight}>{item.maxWeight.toLocaleString(locale, { maximumFractionDigits: 1 })}<Text style={styles.unit}> kg</Text></Text>
+        <Text style={styles.rowWeight}>{item.maxWeight.toLocaleString(locale, { maximumFractionDigits: 2 })}<Text style={styles.unit}> kg</Text></Text>
         <Ionicons name="chevron-forward" size={16} color={palette.textMuted} />
       </View>
     </Pressable>
@@ -43,7 +43,7 @@ export function TrophyRoomPreview({ records, language, loading, error, onRetry, 
   const { t } = useTranslation();
   const recent = useMemo(() => selectTrophies(records, { language, limit: 3 }), [records, language]);
   const nameOf = (record: AllTimePR) => getLocalizedExerciseName(record.exercise, language.startsWith('pt') ? 'pt' : 'en');
-  const weightOf = (record: AllTimePR) => record.maxWeight.toLocaleString(language.startsWith('pt') ? 'pt-PT' : 'en-GB', { maximumFractionDigits: 1 });
+  const weightOf = (record: AllTimePR) => record.maxWeight.toLocaleString(language.startsWith('pt') ? 'pt-PT' : 'en-GB', { maximumFractionDigits: 2 });
   return (
     <View style={styles.room}>
       <View style={styles.heading}>
@@ -100,7 +100,7 @@ export function TrophyRoom({ records, language, initialSelectedId, onClose }: { 
   }, [selected]);
   useEffect(() => () => { shareRequestRef.current++; }, []);
   const nameOf = useCallback((record: AllTimePR) => getLocalizedExerciseName(record.exercise, language.startsWith('pt') ? 'pt' : 'en'), [language]);
-  const weightOf = (record: AllTimePR) => record.maxWeight.toLocaleString(locale, { maximumFractionDigits: 1 });
+  const weightOf = (record: AllTimePR) => record.maxWeight.toLocaleString(locale, { maximumFractionDigits: 2 });
   const close = () => { shareRequestRef.current++; setSharing(false); setSelectedId(null); onClose(); };
   const openRecord = useCallback((record: AllTimePR) => { shareRequestRef.current++; setSharing(false); setSelectedId(record.exerciseId); }, []);
 

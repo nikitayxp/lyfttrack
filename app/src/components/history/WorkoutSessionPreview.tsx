@@ -27,7 +27,7 @@ export function WorkoutSessionPreview({ workout }: { workout: WorkoutFeedItem })
   const exercises = workout.exerciseGroups
     .slice(0, 3)
     .map((group) => summarizeExercisePreview(group, language, countWorkingSetsOnly));
-  const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 1 });
+  const number = (value: number) => value.toLocaleString(locale, { maximumFractionDigits: 2 });
   return (
     <View>
       <View style={styles.heading}>

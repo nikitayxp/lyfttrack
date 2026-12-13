@@ -209,17 +209,16 @@ function buildActiveProgressPoint(
 
   const date = localDateKey();
   const estimated = Number(estimated1RMMax.toFixed(1));
-  const heaviest = Number(maxWeight.toFixed(1));
 
   return {
     date,
     label: formatProgressDateLabel(date, language),
-    value: metric === 'e1rm' ? estimated : heaviest,
+    value: metric === 'e1rm' ? estimated : maxWeight,
     volumeTotal: Math.round(volumeTotal),
     repsTotal: Math.round(repsTotal),
     durationMinutes: 0,
     estimated1RMMax: estimated,
-    maxWeight: heaviest,
+    maxWeight,
     maxWeightReps: Math.round(maxWeightReps),
     isActive: true,
   };
@@ -232,7 +231,7 @@ const CHART_NEON = '#3B82F6';
 function formatNumericValue(value: number): string {
   const safe = Number.isFinite(value) ? value : 0;
   if (safe >= 1000) return safe.toLocaleString();
-  return Number.isInteger(safe) ? `${safe}` : safe.toFixed(1);
+  return String(Number(safe.toFixed(2)));
 }
 
 function formatCompactNumber(value: number | string): string {
@@ -241,7 +240,7 @@ function formatCompactNumber(value: number | string): string {
   if (safe >= 1_000_000) return `${(safe / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`;
   if (safe >= 1_000) return `${(safe / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
   if (safe >= 100) return `${Math.round(safe)}`;
-  return Number.isInteger(safe) ? `${safe}` : safe.toFixed(1);
+  return String(Number(safe.toFixed(2)));
 }
 
 export default function ExerciseDetailScreen() {

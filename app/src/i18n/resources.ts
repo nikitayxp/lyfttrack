@@ -35,6 +35,7 @@ export const resources = {
     translation: {
       accessibility: {
         viewExerciseDetails: 'View exercise details',
+        dragExercise: 'Drag {{name}} to reorder',
         moveExerciseUp: 'Move exercise up',
         moveExerciseDown: 'Move exercise down',
         removeExercise: 'Remove exercise',
@@ -948,6 +949,7 @@ export const resources = {
     translation: {
       accessibility: {
         viewExerciseDetails: 'Ver detalhes do exercício',
+        dragExercise: 'Arrastar {{name}} para mudar a ordem',
         moveExerciseUp: 'Subir exercício',
         moveExerciseDown: 'Descer exercício',
         removeExercise: 'Remover exercício',

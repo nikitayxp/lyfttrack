@@ -25,7 +25,7 @@ type TextOptions = {
 };
 
 function stripHtmlTags(value: string): string {
-  return value.replace(/<[^>]*>/g, '');
+  return value.replace(/<(?!\s*\d)[^>]*>/g, '');
 }
 
 export function sanitizeDecimalText(value: string): string {

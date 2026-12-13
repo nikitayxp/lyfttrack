@@ -54,7 +54,7 @@ type WorkoutContextValue = {
   addExercise: (exercise: ExerciseRow) => void;
   clearExercises: () => void;
   removeExercise: (exerciseIndex: number) => void;
-  moveExercise: (exerciseIndex: number, direction: 'up' | 'down') => void;
+  moveExercise: (exerciseIndex: number, destination: 'up' | 'down' | number) => void;
   workoutName: string | null;
   setWorkoutName: (name: string | null) => void;
   /** True while the persisted draft is still being read — wait before seeding exercises. */
@@ -347,22 +347,23 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   );
 
   const moveExercise = useCallback(
-    (exerciseIndex: number, direction: 'up' | 'down') => {
+    (exerciseIndex: number, destination: 'up' | 'down' | number) => {
       setActiveExercisesWithRef((currentValue) => {
-        const targetIndex = direction === 'up' ? exerciseIndex - 1 : exerciseIndex + 1;
+        const targetIndex = typeof destination === 'number'
+          ? destination
+          : exerciseIndex + (destination === 'up' ? -1 : 1);
 
         if (exerciseIndex < 0 || exerciseIndex >= currentValue.length) {
           return currentValue;
         }
 
-        if (targetIndex < 0 || targetIndex >= currentValue.length) {
+        if (!Number.isInteger(targetIndex) || targetIndex === exerciseIndex || targetIndex < 0 || targetIndex >= currentValue.length) {
           return currentValue;
         }
 
         const nextValue = [...currentValue];
-        const currentExercise = nextValue[exerciseIndex];
-        nextValue[exerciseIndex] = nextValue[targetIndex];
-        nextValue[targetIndex] = currentExercise;
+        const [moved] = nextValue.splice(exerciseIndex, 1);
+        nextValue.splice(targetIndex, 0, moved);
         return nextValue;
       });
     },

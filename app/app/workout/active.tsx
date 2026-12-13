@@ -1,6 +1,8 @@
 import type { ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from '@/services/exerciseCatalogService';
 import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ExerciseDragHandle } from '@/components/workout/ExerciseDragHandle';
+import { useExerciseDrag } from '@/components/workout/useExerciseDrag';
 import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
@@ -154,6 +156,7 @@ export default function ActiveWorkout() {
     isTimerPaused,
     toggleTimerPause,
   } = useWorkoutContext();
+  const reorder = useExerciseDrag(activeExercises, moveExercise);
 
   const [exercisePickerVisible, setExercisePickerVisible] = useState(false);
   const [expandedExerciseActionsId, setExpandedExerciseActionsId] = useState<string | null>(null);
@@ -543,6 +546,7 @@ export default function ActiveWorkout() {
         />
 
         <ScrollView
+          {...reorder.scrollProps}
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
@@ -584,7 +588,11 @@ export default function ActiveWorkout() {
               const actionsExpanded = expandedExerciseActionsId === exercise.id;
 
               return (
-                <View key={exercise.id} style={styles.exerciseCard}>
+                <View
+                  key={exercise.id}
+                  onLayout={event => reorder.measure(exercise.id, event)}
+                  style={[styles.exerciseCard, reorder.cardStyle(exerciseIndex)]}
+                >
                   <View style={styles.exerciseHeaderRow}>
                     <TouchableOpacity
                       style={styles.exerciseHeaderTextWrap}
@@ -597,6 +605,15 @@ export default function ActiveWorkout() {
                       <Text style={styles.exerciseTitle}>{getLocalizedExerciseName(exercise.exercise, language)}</Text>
                     </TouchableOpacity>
 
+                    {activeExercises.length > 1 && (
+                      <ExerciseDragHandle
+                        index={exerciseIndex}
+                        name={getLocalizedExerciseName(exercise.exercise, language)}
+                        begin={reorder.begin}
+                        drag={reorder.drag}
+                        end={reorder.end}
+                      />
+                    )}
                     <TouchableOpacity
                       style={styles.exerciseMenuButton}
                       activeOpacity={ACTIVE_OPACITY}

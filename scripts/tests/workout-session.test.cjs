@@ -340,6 +340,17 @@ for (const [name, edit] of [
   });
 }
 
+test('moving an exercise several positions keeps each block intact and the other exercises in order', async t => {
+  const app = await setup(t);
+  const blocks = ['A', 'B', 'C', 'D'].map(exercise);
+  await app.run(c => c.setActiveExercisesWithRef(blocks));
+  await app.run(c => c.moveExercise(0, 3));
+  assert.deepEqual(Array.from(app.current.activeExercises), [...blocks.slice(1), blocks[0]]);
+  await app.run(c => c.moveExercise(3, 0));
+  await app.run(c => c.moveExercise(1, 4));
+  assert.deepEqual(Array.from(app.current.activeExercises), blocks);
+});
+
 test('late history follows its block after reordering', async t => {
   const history = deferred();
   const app = await setup(t, { getPerformance: () => history.promise });

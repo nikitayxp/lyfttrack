@@ -66,7 +66,7 @@ async function setup(t, initialWidth = 375, navigator = { userAgent: 'Mozilla/5.
       getSession: async () => ({ data: { session: null } }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
     } } },
-    '@/components/ui/flow-field-background': { __esModule: true, default: empty },
+    '@/components/ui/flow-field-background': { __esModule: true, default: 'FlowBackground' },
     '@/components/ui/SplashLoader': { SplashLoader: empty },
     '@/components/workout/MinimizedWorkoutBar': { MinimizedWorkoutBar: empty },
     '@/components/common/AppToastHost': { AppToastHost: empty },
@@ -82,6 +82,7 @@ async function setup(t, initialWidth = 375, navigator = { userAgent: 'Mozilla/5.
   t.after(async () => { if (tree) await act(async () => tree.unmount()); });
   return {
     css, viewport, window, bodyClasses,
+    get background() { return tree.root.findAllByType('FlowBackground')[0]; },
     get hasDeviceFrame() { return tree.root.findAllByProps({ testID: 'app-device-frame' }).length > 0; },
     async navigate(nextSegments) {
       segments = nextSegments;
@@ -125,9 +126,12 @@ test('resizing the desktop frame retains the mounted app and unsaved input', asy
 
 test('the active workout and its portals use the same phone frame at desktop widths', async t => {
   const screen = await setup(t, 1036);
+  const background = screen.background;
+  assert.ok(background);
   const frameClass = 'desktop-mockup-active';
   assert.equal(screen.bodyClasses.has(frameClass), true);
   await screen.navigate(['workout', 'active']);
+  assert.ok(screen.background === background);
   assert.equal(screen.hasDeviceFrame, true);
   assert.equal(screen.bodyClasses.has(frameClass), true);
   await screen.resize(375);
@@ -139,10 +143,12 @@ test('a phone browser stays full viewport in landscape and on the active workout
   const phone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148' };
   const screen = await setup(t, 1024, phone);
   assert.equal(screen.hasDeviceFrame, false);
+  assert.equal(screen.background, undefined);
   assert.equal(screen.bodyClasses.has('desktop-mockup-active'), false);
   await screen.navigate(['workout', 'active']);
   await screen.resize(390);
   assert.equal(screen.hasDeviceFrame, false);
+  assert.equal(screen.background, undefined);
 });
 
 test('an Android tablet keeps the phone frame in a narrow split view', async t => {

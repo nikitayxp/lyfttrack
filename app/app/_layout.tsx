@@ -213,7 +213,6 @@ export default function RootLayout() {
   const [isAuthBootstrapPending, setIsAuthBootstrapPending] = useState(true);
   const [hasAuthBootstrapTimedOut, setHasAuthBootstrapTimedOut] = useState(false);
   const isTabsRoute = rootSegment === '(tabs)';
-  const isActiveWorkoutRoute = rootSegment === 'workout' && childSegment === 'active';
   const inAuthGroup = rootSegment === '(auth)';
   const isOAuthCallbackRoute = rootSegment === 'callback' || childSegment === 'callback';
   const isResetPasswordRoute = inAuthGroup && childSegment === 'reset-password';
@@ -495,7 +494,7 @@ export default function RootLayout() {
           visibleWebShellStyle,
         ]}
       >
-        {!isActiveWorkoutRoute ? (
+        {showsDeviceFrame ? (
           <>
             <View style={[styles.webFlowLayer, styles.pointerEventsNone]}>
               <NeuralBackground color="#3B82F6" trailOpacity={0.12} speed={0.35} />

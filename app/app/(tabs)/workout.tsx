@@ -24,6 +24,7 @@ import {
   EXERCISE_MUSCLE_TRANSLATION_KEY,
   getEquipmentTranslationKey,
 } from '@/constants/exerciseCatalog';
+import { useWorkoutContext } from '@/context/WorkoutContext';
 import { useAppToast } from '@/context/ToastContext';
 import { usePreferences } from '@/context/PreferencesContext';
 import {
@@ -107,11 +108,13 @@ export default function WorkoutScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
   const { language } = usePreferences();
+  const { hasActiveWorkout } = useWorkoutContext();
+  const workoutAction = t(hasActiveWorkout ? 'workout.minimizedResumeA11y' : 'workout.startEmptyWorkout');
   const [activeMode, setActiveMode] = useState<WorkoutMode>('start');
 
   const [templates, setTemplates] = useState<TemplateSummary[]>([]);
   const [isLoadingTemplates, setIsLoadingTemplates] = useState(true);
-  const [templatesError, setTemplatesError] = useState<string | null>(null);
+  const [templatesError, setTemplatesError] = useState(false);
   const [startingTemplateId, setStartingTemplateId] = useState<string | null>(null);
   const [deletingTemplateId, setDeletingTemplateId] = useState<string | null>(null);
   const [templateDraft, setTemplateDraft] = useState<TemplateDraft | null>(null);
@@ -190,13 +193,13 @@ export default function WorkoutScreen() {
 
   const loadTemplates = useCallback(async () => {
     setIsLoadingTemplates(true);
-    setTemplatesError(null);
+    setTemplatesError(false);
 
     try {
       const templateList = await getTemplates();
       setTemplates(templateList);
-    } catch (error) {
-      setTemplatesError(getErrorMessage(error));
+    } catch {
+      setTemplatesError(true);
     } finally {
       setIsLoadingTemplates(false);
     }
@@ -241,7 +244,7 @@ export default function WorkoutScreen() {
     shouldLoadCatalog,
   ]);
 
-  function handleStartEmptyWorkout() {
+  function openWorkout() {
     router.push('/workout/active' as any);
   }
 
@@ -465,7 +468,6 @@ export default function WorkoutScreen() {
   const listHeader = (
     <>
       <Text style={styles.title}>{t('workout.title')}</Text>
-      <Text style={styles.subtitle}>{t('workout.subtitle')}</Text>
 
       <View style={styles.modeSwitchRow}>
         {(Object.keys(modeLabelMap) as WorkoutMode[]).map((mode) => {
@@ -479,6 +481,8 @@ export default function WorkoutScreen() {
               onPress={() => setActiveMode(mode)}
               accessibilityRole="button"
               accessibilityLabel={modeLabelMap[mode]}
+              accessibilityState={{ selected: isActive }}
+              aria-current={isActive ? 'true' : undefined}
             >
               <Text style={[styles.modeChipText, isActive && styles.modeChipTextActive]}>{modeLabelMap[mode]}</Text>
             </TouchableOpacity>
@@ -486,117 +490,39 @@ export default function WorkoutScreen() {
         })}
       </View>
 
-      {activeMode === 'start' ? (
-        <>
-          <TouchableOpacity 
-            style={styles.primaryButton} 
-            activeOpacity={ACTIVE_OPACITY} 
-            onPress={handleStartEmptyWorkout}
-            accessibilityRole="button"
-            accessibilityLabel={t('workout.startEmptyWorkout')}
-          >
-            <Ionicons name="play" size={22} color={palette.textPrimary} />
-            <Text style={styles.primaryButtonText}>{t('workout.startEmptyWorkout')}</Text>
-          </TouchableOpacity>
+      {activeMode === 'start' && (
+        <TouchableOpacity
+          style={styles.primaryButton}
+          activeOpacity={ACTIVE_OPACITY}
+          onPress={openWorkout}
+          accessibilityRole="button"
+          accessibilityLabel={workoutAction}
+        >
+          <Ionicons name="play" size={20} color={palette.textPrimary} />
+          <Text style={styles.primaryButtonText}>{workoutAction}</Text>
+        </TouchableOpacity>
+      )}
 
-          <View style={styles.sectionHeaderRow}>
-            <Text style={styles.sectionTitle}>{t('workout.quickStartTemplates')}</Text>
-            <TouchableOpacity
-              style={styles.createTemplateButton}
-              activeOpacity={ACTIVE_OPACITY}
-              onPress={() => setActiveMode('templates')}
-              accessibilityRole="button"
-              accessibilityLabel={t('workout.openLibrary')}
-            >
-              <Ionicons name="layers-outline" size={16} color={palette.textPrimary} />
-              <Text style={styles.createTemplateButtonText}>{t('workout.openLibrary')}</Text>
-            </TouchableOpacity>
-          </View>
-
-          <Text style={styles.sectionCaption}>{t('workout.templatesCaption')}</Text>
-
-          <View style={styles.quickStartSection}>
-            {isLoadingTemplates ? (
-              <View style={styles.statusContainer}>
-                <ActivityIndicator size="small" color={palette.accent} />
-                <Text style={styles.statusText}>{t('workout.loadingTemplates')}</Text>
-              </View>
-            ) : templatesError ? (
-              <View style={styles.statusContainer}>
-                <Text style={styles.statusTitle}>{t('workout.unableToLoadTemplates')}</Text>
-                <Text style={styles.statusText}>{templatesError}</Text>
-                <TouchableOpacity 
-                  style={styles.retryButton} 
-                  onPress={() => void loadTemplates()} 
-                  activeOpacity={ACTIVE_OPACITY}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('common.retry')}
-                >
-                  <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
-                </TouchableOpacity>
-              </View>
-            ) : templates.length === 0 ? (
-              <EmptyState
-                icon="layers-outline"
-                title={t('workout.noTemplatesTitle')}
-                description={t('workout.noTemplatesDescription')}
-                actionLabel={t('workout.createTemplate')}
-                onActionPress={openCreateTemplateFlow}
-                containerStyle={styles.statusContainer}
-                descriptionStyle={styles.statusText}
-              />
-            ) : (
-              templates.map((template, index) => (
-                <Animated.View
-                  key={`${template.id}-${animationEpoch}`}
-                  entering={FadeInDown.delay(Math.min(index * 45, 260)).duration(320)}
-                  layout={cardLayoutTransition}
-                >
-                  <TouchableOpacity
-                    style={styles.quickStartCard}
-                    activeOpacity={ACTIVE_OPACITY}
-                    onPress={() => void handleStartTemplate(template.id)}
-                    disabled={startingTemplateId !== null}
-                    accessibilityRole="button"
-                    accessibilityLabel={template.name}
-                  >
-                    <View style={styles.quickStartCardTextWrap}>
-                      <Text style={styles.quickStartTitle}>{template.name}</Text>
-                      <Text style={styles.quickStartMeta}>{`${template.exerciseCount} ${t('workout.templateExercises').toLowerCase()}`}</Text>
-                      <Text style={styles.quickStartSummary}>{summarizeExercises(template.exerciseNames, t('workout.noExercisesSummary'), language)}</Text>
-                    </View>
-
-                    {startingTemplateId === template.id ? (
-                      <ActivityIndicator size="small" color={palette.accent} />
-                    ) : (
-                      <Ionicons name="play-circle-outline" size={20} color={palette.accent} />
-                    )}
-                  </TouchableOpacity>
-                </Animated.View>
-              ))
-            )}
-          </View>
-        </>
-      ) : null}
-
-      {activeMode === 'templates' ? (
+      {activeMode !== 'exercises' && (
         <>
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionTitle}>{t('workout.templates')}</Text>
-            <TouchableOpacity
-              style={styles.createTemplateButton}
-              activeOpacity={ACTIVE_OPACITY}
-              onPress={openCreateTemplateFlow}
-              accessibilityRole="button"
-              accessibilityLabel={t('workout.createTemplate')}
-            >
-              <Ionicons name="add" size={16} color={palette.textPrimary} />
-              <Text style={styles.createTemplateButtonText}>{t('workout.createTemplate')}</Text>
-            </TouchableOpacity>
+            {templates.length > 0 && (
+              <TouchableOpacity
+                style={styles.createTemplateButton}
+                activeOpacity={ACTIVE_OPACITY}
+                onPress={openCreateTemplateFlow}
+                accessibilityRole="button"
+                accessibilityLabel={t('workout.createTemplate')}
+              >
+                <Ionicons name="add" size={18} color={palette.accentLight} />
+                <Text style={styles.createTemplateButtonText}>{t('workout.createTemplate')}</Text>
+              </TouchableOpacity>
+            )}
           </View>
-
-          <Text style={styles.sectionCaption}>{t('workout.templatesCaption')}</Text>
-
+          {hasActiveWorkout && templates.length > 0 && (
+            <Text style={styles.sectionCaption}>{t('workout.resumeBeforeTemplate')}</Text>
+          )}
           <View style={styles.quickStartSection}>
             {isLoadingTemplates ? (
               <View style={styles.statusContainer}>
@@ -606,10 +532,10 @@ export default function WorkoutScreen() {
             ) : templatesError ? (
               <View style={styles.statusContainer}>
                 <Text style={styles.statusTitle}>{t('workout.unableToLoadTemplates')}</Text>
-                <Text style={styles.statusText}>{templatesError}</Text>
-                <TouchableOpacity 
-                  style={styles.retryButton} 
-                  onPress={() => void loadTemplates()} 
+                <Text style={styles.statusText}>{t('workout.templateRetryHint')}</Text>
+                <TouchableOpacity
+                  style={styles.retryButton}
+                  onPress={() => void loadTemplates()}
                   activeOpacity={ACTIVE_OPACITY}
                   accessibilityRole="button"
                   accessibilityLabel={t('common.retry')}
@@ -626,6 +552,7 @@ export default function WorkoutScreen() {
                 onActionPress={openCreateTemplateFlow}
                 containerStyle={styles.statusContainer}
                 descriptionStyle={styles.statusText}
+                actionButtonStyle={styles.retryButton}
               />
             ) : (
               templates.map((template, index) => (
@@ -639,50 +566,54 @@ export default function WorkoutScreen() {
                       style={styles.quickStartCardMain}
                       activeOpacity={ACTIVE_OPACITY}
                       onPress={() => void handleStartTemplate(template.id)}
-                      disabled={startingTemplateId !== null || deletingTemplateId !== null}
+                      disabled={hasActiveWorkout || startingTemplateId !== null || deletingTemplateId !== null}
                       accessibilityRole="button"
                       accessibilityLabel={template.name}
                     >
                       <View style={styles.quickStartCardTextWrap}>
                         <Text style={styles.quickStartTitle}>{template.name}</Text>
-                        <Text style={styles.quickStartMeta}>{`${template.exerciseCount} ${t('workout.templateExercises').toLowerCase()}`}</Text>
+                        <Text style={styles.quickStartMeta}>{t('workout.exerciseCount', { count: template.exerciseCount })}</Text>
                         <Text style={styles.quickStartSummary}>{summarizeExercises(template.exerciseNames, t('workout.noExercisesSummary'), language)}</Text>
                       </View>
 
                       {startingTemplateId === template.id ? (
                         <ActivityIndicator size="small" color={palette.accent} />
-                      ) : (
-                        <Ionicons name="play-circle-outline" size={20} color={palette.accent} />
-                      )}
+                      ) : !hasActiveWorkout ? (
+                        <Ionicons name="play-circle-outline" size={activeMode === 'templates' ? 20 : 28} color={palette.accentLight} />
+                      ) : null}
                     </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={styles.templateDeleteButton}
-                      activeOpacity={ACTIVE_OPACITY}
-                      onPress={() => void handleEditTemplate(template.id)}
-                      disabled={startingTemplateId !== null || deletingTemplateId !== null}
-                      hitSlop={HIT_SLOP}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('workout.editTemplateA11y', { name: template.name })}
-                    >
-                      <Ionicons name="create-outline" size={18} color={palette.textPrimary} />
-                    </TouchableOpacity>
+                    {activeMode === 'templates' && (
+                      <>
+                        <TouchableOpacity
+                          style={styles.templateActionButton}
+                          activeOpacity={ACTIVE_OPACITY}
+                          onPress={() => void handleEditTemplate(template.id)}
+                          disabled={startingTemplateId !== null || deletingTemplateId !== null}
+                          hitSlop={HIT_SLOP}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('workout.editTemplateA11y', { name: template.name })}
+                        >
+                          <Ionicons name="create-outline" size={18} color={palette.textPrimary} />
+                        </TouchableOpacity>
 
-                    <TouchableOpacity
-                      style={styles.templateDeleteButton}
-                      activeOpacity={ACTIVE_OPACITY}
-                      onPress={() => void handleDeleteTemplate(template.id)}
-                      disabled={startingTemplateId !== null || deletingTemplateId !== null}
-                      hitSlop={HIT_SLOP}
-                      accessibilityRole="button"
-                      accessibilityLabel={t('workout.deleteTemplateA11y', { name: template.name })}
-                    >
-                      {deletingTemplateId === template.id ? (
-                        <ActivityIndicator size="small" color={palette.error} />
-                      ) : (
-                        <Ionicons name="trash-outline" size={18} color={palette.error} />
-                      )}
-                    </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.templateActionButton}
+                          activeOpacity={ACTIVE_OPACITY}
+                          onPress={() => void handleDeleteTemplate(template.id)}
+                          disabled={startingTemplateId !== null || deletingTemplateId !== null}
+                          hitSlop={HIT_SLOP}
+                          accessibilityRole="button"
+                          accessibilityLabel={t('workout.deleteTemplateA11y', { name: template.name })}
+                        >
+                          {deletingTemplateId === template.id ? (
+                            <ActivityIndicator size="small" color={palette.error} />
+                          ) : (
+                            <Ionicons name="trash-outline" size={18} color={palette.error} />
+                          )}
+                        </TouchableOpacity>
+                      </>
+                    )}
                   </View>
                 </Animated.View>
               ))
@@ -690,7 +621,7 @@ export default function WorkoutScreen() {
           </View>
 
         </>
-      ) : null}
+      )}
 
       {activeMode === 'exercises' ? (
         <>
@@ -982,31 +913,24 @@ const styles = StyleSheet.create({
     letterSpacing: -0.5,
     marginBottom: 6,
   },
-  subtitle: {
-    color: palette.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    marginBottom: 16,
-  },
   modeSwitchRow: {
     flexDirection: 'row',
-    columnGap: 8,
-    marginBottom: 14,
+    marginTop: 10,
+    marginBottom: 16,
+    padding: 4,
+    borderRadius: Radius.card,
+    backgroundColor: palette.surface,
   },
   modeChip: {
     flex: 1,
-    minHeight: 48,
+    minHeight: 44,
     borderRadius: Radius.button,
-    borderWidth: 1,
-    borderColor: palette.inputStroke,
-    backgroundColor: palette.chipModeInactiveBg,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 3,
   },
   modeChipActive: {
-    borderColor: palette.accent,
-    backgroundColor: palette.accentStrong,
+    backgroundColor: palette.inputStroke,
   },
   modeChipText: {
     color: palette.chipText,
@@ -1019,7 +943,7 @@ const styles = StyleSheet.create({
   },
   primaryButton: {
     backgroundColor: palette.accentStrong,
-    minHeight: 64,
+    minHeight: 56,
     borderRadius: Radius.card,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1035,12 +959,13 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   sectionHeaderRow: {
-    marginTop: 26,
+    marginTop: 14,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   sectionTitle: {
+    flexShrink: 1,
     color: palette.textPrimary,
     fontSize: 18,
     fontWeight: '700',
@@ -1052,18 +977,15 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
   createTemplateButton: {
-    minHeight: 48,
-    borderRadius: Radius.button,
-    backgroundColor: palette.accentStrong,
-    paddingHorizontal: 10,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
-    columnGap: 6,
+    columnGap: 4,
   },
   createTemplateButtonText: {
-    color: palette.textPrimary,
-    fontSize: 12,
-    fontWeight: '800',
+    color: palette.accentLight,
+    fontSize: 14,
+    fontWeight: '700',
   },
   statusContainer: {
     borderRadius: Radius.card,
@@ -1091,6 +1013,8 @@ const styles = StyleSheet.create({
     marginTop: 10,
   },
   retryButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     marginTop: 14,
     backgroundColor: palette.accent,
     paddingVertical: 10,
@@ -1120,7 +1044,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  templateDeleteButton: {
+  templateActionButton: {
     width: 44,
     height: 44,
     marginLeft: 8,
@@ -1137,7 +1061,7 @@ const styles = StyleSheet.create({
   },
   quickStartTitle: {
     color: palette.textPrimary,
-    fontSize: 16,
+    fontSize: 18,
     fontWeight: '700',
     marginBottom: 2,
   },
@@ -1147,8 +1071,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   quickStartSummary: {
-    color: palette.textMuted,
-    fontSize: 12,
+    color: palette.textSecondary,
+    fontSize: 14,
     lineHeight: 18,
     marginTop: 4,
   },

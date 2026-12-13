@@ -51,18 +51,27 @@ function buildExerciseNotesMap(exercises: ActiveExercise[]) {
   return result;
 }
 
-export function prepareWorkoutFinish(exercises: ActiveExercise[]) {
+export function prepareWorkoutFinish(exercises: ActiveExercise[], includeUnchecked?: boolean) {
+  let uncheckedCount = 0;
   const snapshot = exercises.map((exercise) => ({
     ...exercise,
-    sets: exercise.sets.map((setItem) => ({
-      ...setItem,
-      completed: setItem.completed || setItem.weightInput.trim() !== '' || setItem.repsInput.trim() !== '',
-    })),
+    sets: exercise.sets.map((setItem) => {
+      if (setItem.completed || (!setItem.weightInput.trim() && !setItem.repsInput.trim())) {
+        return setItem;
+      }
+      uncheckedCount += 1;
+      return { ...setItem, completed: includeUnchecked === true };
+    }),
   }));
   const setDrafts = buildWorkoutSetDrafts(snapshot);
 
   const completedSets = toCompletedSetDrafts(setDrafts);
+  const needsChoice = uncheckedCount > 0 && includeUnchecked === undefined;
   return {
+    needsChoice,
+    uncheckedCount,
+    includeUnchecked,
+    canSave: completedSets.length > 0 && !needsChoice,
     setDrafts,
     setCount: completedSets.length,
     totalVolume: calculateSetVolume(completedSets),

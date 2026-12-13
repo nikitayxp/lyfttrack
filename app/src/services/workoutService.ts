@@ -630,7 +630,7 @@ export async function getWorkoutDetails(workoutId: string): Promise<WorkoutDetai
     prCount,
     durationSeconds: workout.end_time ? calculateDurationSeconds(workout.start_time, workout.end_time) : 0,
     recordSetIds,
-    heaviestWeight: hasWeight ? Number(heaviestWeight.toFixed(1)) : null,
+    heaviestWeight: hasWeight ? heaviestWeight : null,
     bestEstimated1RM: hasEstimated1RM ? Number(bestEstimated1RM.toFixed(1)) : null,
   };
 }

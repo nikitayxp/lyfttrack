@@ -238,7 +238,7 @@ export async function getExerciseStats(
     const repsTotal = Math.round(point.repsTotal);
     const durationMinutes = Math.round(point.durationMinutes);
     const estimated1RMMax = Number(point.estimated1RMMax.toFixed(1));
-    const maxWeight = Number(point.maxWeight.toFixed(1));
+    const maxWeight = point.maxWeight;
     const maxWeightReps = Math.round(point.maxWeightReps);
     const value = metric === 'duration' ? durationMinutes
       : metric === 'reps' ? repsTotal
@@ -251,7 +251,7 @@ export async function getExerciseStats(
   return {
     progress: sinceDate ? allProgress.filter(point => point.date >= sinceDate) : allProgress,
     records: {
-      heaviestWeight: Number(summary.records.heaviestWeight.toFixed(1)),
+      heaviestWeight: summary.records.heaviestWeight,
       bestEstimated1RM: Number(summary.records.bestEstimated1RM.toFixed(1)),
       bestDayVolume: allProgress.reduce((best, point) => Math.max(best, point.volumeTotal), 0),
       completedSetCount: summary.records.completedSetCount,
@@ -332,10 +332,7 @@ export async function getAllTimePRs(language: 'en' | 'pt' = 'en'): Promise<AllTi
     }
   }
 
-  return [...bestByExerciseId.values()].map((record) => ({
-    ...record,
-    maxWeight: Number(record.maxWeight.toFixed(1)),
-  })).sort((a, b) => {
+  return [...bestByExerciseId.values()].sort((a, b) => {
     if (b.maxWeight !== a.maxWeight) {
       return b.maxWeight - a.maxWeight;
     }

@@ -154,10 +154,10 @@ test('the exercise catalog itself remains complete beyond 1000 tracked exercises
     assert.equal((await stats.getTrackedExercises()).length, 1005);
     assert.equal((await stats.getAllTimePRs()).length, 1005);
 });
-test('record dates belong to the heaviest raw weight before display rounding', async () => {
+test('records preserve the exact heaviest weight and its date', async () => {
     const { stats, now } = setup({ count: 3, fractionalRecords: true });
     const record = (await stats.getAllTimePRs()).find(r => r.exerciseId === 'first');
-    assert.equal(record.maxWeight, 10.1);
+    assert.equal(record.maxWeight, 10.09);
     assert.equal(record.achievedAt, new Date(now).toISOString());
 });
 

@@ -74,12 +74,12 @@ test('exercise statistics return the expected metrics and date labels for more t
   const { service, calls, db } = await setup(t);
   const points = [
     { date: '2026-10-01', volumeTotal: 2257, repsTotal: 3777, durationMinutes: 1, estimated1RMMax: 60, maxWeight: 50, maxWeightReps: 5 },
-    { date: '2026-10-02', volumeTotal: 1511, repsTotal: 35, durationMinutes: 2, estimated1RMMax: 51.1, maxWeight: 100, maxWeightReps: 0 },
-    { date: '2026-10-05', volumeTotal: 13, repsTotal: 5, durationMinutes: 0, estimated1RMMax: 3.1, maxWeight: 2.5, maxWeightReps: 5 },
+    { date: '2026-10-02', volumeTotal: 1511, repsTotal: 35, durationMinutes: 2, estimated1RMMax: 51.1, maxWeight: 99.99, maxWeightReps: 0 },
+    { date: '2026-10-05', volumeTotal: 13, repsTotal: 5, durationMinutes: 0, estimated1RMMax: 3.1, maxWeight: 2.55, maxWeightReps: 5 },
   ];
   const labels = { pt: ['01/10/26', '02/10/26', '05/10/26'], en: ['Oct 1, 26', 'Oct 2, 26', 'Oct 5, 26'] };
   const metrics = { volume: 'volumeTotal', reps: 'repsTotal', duration: 'durationMinutes', weight: 'maxWeight', e1rm: 'estimated1RMMax' };
-  const records = { heaviestWeight: 350.1, bestEstimated1RM: 431.7, bestDayVolume: 2257, completedSetCount: 1263 };
+  const records = { heaviestWeight: 350.05, bestEstimated1RM: 431.7, bestDayVolume: 2257, completedSetCount: 1263 };
   for (const [metric, field] of Object.entries(metrics)) {
     for (const [locale, localizedLabels] of Object.entries(labels)) {
       calls.length = 0;
@@ -100,7 +100,7 @@ test('exercise summary cutoffs retain all-time records and authenticated access 
   const filtered = await service.getExerciseStats(exercise, 'weight', 'pt', { sinceDate: '2026-10-02' });
   assert.deepEqual(filtered.progress, full.progress.filter(point => point.date >= '2026-10-02'));
   assert.deepEqual(filtered.records, full.records);
-  assert.equal(full.records.heaviestWeight, 350.1);
+  assert.equal(full.records.heaviestWeight, 350.05);
   assert.equal(full.progress[0].maxWeight, 50);
   assert.equal(full.progress[0].maxWeightReps, 5);
   assert.equal(full.progress[0].durationMinutes, 1);

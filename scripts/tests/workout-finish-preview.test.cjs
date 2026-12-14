@@ -39,3 +39,25 @@ test('the finish preview counts exactly the sets that will be saved', () => {
   assert.equal(sets[0].completed, false);
   assert.equal(prepareWorkoutFinish([]).setCount, 0);
 });
+
+test('the preview checks the sets selected for saving and keeps the original draft', () => {
+  const { prepareWorkoutFinish } = load('app/src/utils/workoutFinishPreview.ts');
+  const first = { set_number: 100, completed: true, weightInput: '20', repsInput: '8', side: 'left' };
+  const last = { ...first, set_number: 101, completed: false };
+  const exercise = { id: 'press', name: 'Press' };
+  const blocks = [{ exercise, sets: [first, last] }];
+  const included = prepareWorkoutFinish(blocks);
+  assert.equal(included.canSave, false);
+  assert.equal(included.setConflict, exercise);
+  assert.equal(last.set_number, 101);
+  assert.equal(last.completed, false);
+});
+
+test('same set numbers are valid for different sides or exercises', () => {
+  const { prepareWorkoutFinish } = load('app/src/utils/workoutFinishPreview.ts');
+  const left = { set_number: 1, completed: true, side: 'left' };
+  const right = { ...left, side: 'right' };
+  const block = { exercise: { id: 'press', name: 'Press' }, sets: [left, right] };
+  assert.equal(prepareWorkoutFinish([block, { exercise: { id: 'row', name: 'Row' }, sets: [left] }]).canSave, true);
+  assert.equal(prepareWorkoutFinish([{ ...block, sets: [left, left] }]).canSave, false);
+});

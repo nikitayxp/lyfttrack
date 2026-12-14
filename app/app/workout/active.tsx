@@ -172,7 +172,7 @@ export default function ActiveWorkout() {
   const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
   const finishSubmittingRef = useRef(false);
-  const finishDisabled = isSubmitting || !finishPreview?.setCount;
+  const finishDisabled = isSubmitting || !finishPreview?.canSave;
   const [hasManualWorkoutTitle, setHasManualWorkoutTitle] = useState(false);
   // Kept in the workout context so it survives a refresh through the draft.
   const workoutTitleInput = workoutName ?? t('workout.defaultActiveWorkoutName');
@@ -337,7 +337,7 @@ export default function ActiveWorkout() {
   }
 
   async function handleFinishWorkout() {
-    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0) {
+    if (finishSubmittingRef.current || !finishPreview?.canSave) {
       return;
     }
 
@@ -983,6 +983,11 @@ export default function ActiveWorkout() {
                 </>
               )}
             </View>
+          )}
+          {finishPreview?.setConflict && (
+            <Text accessibilityRole="alert" style={styles.finishPreviewError}>
+              {t('workout.reviewSetNumbers', { name: getLocalizedExerciseName(finishPreview.setConflict, language) })}
+            </Text>
           )}
           {finishError && <Text accessibilityRole="alert" style={styles.finishPreviewError}>{finishError}</Text>}
 

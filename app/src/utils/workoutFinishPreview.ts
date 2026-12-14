@@ -1,5 +1,5 @@
 import type { ActiveExercise } from '@/hooks/useActiveWorkoutState';
-import { calculateSetVolume, normalizeWorkoutSetNumbers, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
+import { calculateSetVolume, normalizeWorkoutSetNumbers, normalizeSetSide, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
 import type { WorkoutSetProgressDraft } from '@/services/workoutSession.types';
 import { normalizeSetType } from '@/services/workoutSession.types';
 import { dedupeExerciseNames } from '@/utils/exerciseLocalization';
@@ -51,6 +51,26 @@ function buildExerciseNotesMap(exercises: ActiveExercise[]) {
   return result;
 }
 
+function findSetConflict(exercises: ActiveExercise[]) {
+  const keys = new Map<string, Set<string>>();
+  for (const { exercise, sets } of exercises) {
+    const seen = keys.get(exercise.id) ?? new Set<string>();
+    keys.set(exercise.id, seen);
+    for (const set of sets) {
+      if (!set.completed) {
+        continue;
+      }
+      const { setNumber } = normalizeWorkoutSetNumbers({ setNumber: set.set_number });
+      const key = `${setNumber}:${normalizeSetSide(set.side)}`;
+      if (setNumber === null || setNumber !== set.set_number || seen.has(key)) {
+        return exercise;
+      }
+      seen.add(key);
+    }
+  }
+  return null;
+}
+
 export function prepareWorkoutFinish(exercises: ActiveExercise[]) {
   const snapshot = exercises.map((exercise) => ({
     ...exercise,
@@ -62,7 +82,10 @@ export function prepareWorkoutFinish(exercises: ActiveExercise[]) {
   const setDrafts = buildWorkoutSetDrafts(snapshot);
 
   const completedSets = toCompletedSetDrafts(setDrafts);
+  const setConflict = findSetConflict(snapshot);
   return {
+    setConflict,
+    canSave: completedSets.length > 0 && !setConflict,
     setDrafts,
     setCount: completedSets.length,
     totalVolume: calculateSetVolume(completedSets),

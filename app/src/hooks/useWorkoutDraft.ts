@@ -179,6 +179,7 @@ function exerciseToDraft(exercise: ActiveExercise): DraftExercise {
     muscle_group: exercise.exercise.muscle_group ?? null,
     equipment: exercise.exercise.equipment ?? null,
     defaultRestSeconds: exercise.defaultRestSeconds,
+    manualRestSeconds: exercise.manualRestSeconds,
     notes: exercise.notes ?? null,
     sets: exercise.sets.map((s) => ({
       id: s.id,
@@ -218,6 +219,7 @@ function draftToActiveExercise(draft: DraftExercise): ActiveExercise {
     id: draft.id,
     exercise,
     defaultRestSeconds: draft.defaultRestSeconds,
+    manualRestSeconds: draft.manualRestSeconds,
     notes: draft.notes ?? null,
     sets: draft.sets.map((s) => ({
       id: s.id,

@@ -40,6 +40,7 @@ import { useWorkoutContext } from '@/context/WorkoutContext';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ActiveWorkoutHeader } from '@/components/workout/ActiveWorkoutHeader';
+import { ExerciseRest } from '@/components/workout/ExerciseRest';
 import { WorkoutRestTimer } from '@/components/workout/WorkoutRestTimer';
 import { WorkoutSummary } from '@/components/workout/WorkoutSummary';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -608,6 +609,8 @@ export default function ActiveWorkout() {
                       <Ionicons name={actionsExpanded ? 'close' : 'ellipsis-horizontal'} size={20} color={palette.textSecondary} />
                     </TouchableOpacity>
                   </View>
+
+                  <ExerciseRest blockId={exercise.id} seconds={exercise.defaultRestSeconds} manualSeconds={exercise.manualRestSeconds} name={getLocalizedExerciseName(exercise.exercise, language)} />
 
                     {actionsExpanded ? <View style={styles.exerciseHeaderActions}>
                       <TouchableOpacity

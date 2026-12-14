@@ -507,3 +507,34 @@ test('a draft with an invalid timestamp falls back to a valid older web mirror',
   assert.equal(app.current.isDraftRecoveryPending, false);
   assert.equal(app.current.activeExercises[0]?.exercise.name, 'Press');
 });
+
+test('rest changes stay with the selected exercise and do not replace a running countdown', async t => {
+  const app = await setup(t);
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A'), exercise('B')]));
+  const [a, b] = app.current.activeExercises;
+  await app.run(c => c.setExerciseRest(a.id, 75));
+  await app.run(c => c.setExerciseRest(b.id, 105, false));
+  await app.run(c => c.moveExercise(1, 'up'));
+  assert.deepEqual(Array.from(app.current.activeExercises, e => e.defaultRestSeconds), [0, 75]);
+  await app.run(c => c.addSet(a.id));
+  await app.run(c => c.handleSetCompletionToggle(a.id, c.activeExercises[1].sets[0].id));
+  const deadline = app.current.restDeadlineMs;
+  assert.equal(app.current.restPresetSeconds, 75);
+  await app.run(c => c.setExerciseRest(a.id, 120));
+  assert.equal(app.current.restDeadlineMs, deadline);
+  assert.equal(app.current.getExerciseRestSecondsByExerciseId()[a.exercise.id], 120);
+  await app.run(c => c.skipRest());
+  await app.run(c => c.addSet(b.id));
+  await app.run(c => c.handleSetCompletionToggle(b.id, c.activeExercises[0].sets[0].id));
+  assert.equal(app.current.restDeadlineMs, null);
+  await app.run(c => c.startRest(60));
+  const manual = app.current.restDeadlineMs;
+  await app.run(c => c.addSet(b.id));
+  await app.run(c => c.handleSetCompletionToggle(b.id, c.activeExercises[0].sets[1].id));
+  assert.ok(manual > Date.now());
+  assert.equal(app.current.restDeadlineMs, manual);
+  await app.changeUser('B');
+  await app.changeUser('A');
+  assert.equal(app.current.activeExercises[0].manualRestSeconds, 105);
+  assert.equal(app.current.activeExercises[0].defaultRestSeconds, 0);
+});

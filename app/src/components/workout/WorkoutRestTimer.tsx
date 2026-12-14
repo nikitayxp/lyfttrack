@@ -6,7 +6,7 @@ import { useWorkoutContext } from '@/context/WorkoutContext';
 
 const color = Colors.dark;
 
-function formatRestTime(seconds: number) {
+export function formatRestTime(seconds: number) {
   return [Math.floor(seconds / 60), seconds % 60]
     .map(part => String(part).padStart(2, '0'))
     .join(':');

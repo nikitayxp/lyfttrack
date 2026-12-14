@@ -30,6 +30,7 @@ export type DraftExercise = {
   muscle_group: string | null;
   equipment: string | null;
   defaultRestSeconds: number;
+  manualRestSeconds?: number;
   sets: DraftSet[];
   /** Per-workout snapshot of the exercise notes. */
   notes?: string | null;

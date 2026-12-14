@@ -31,6 +31,7 @@ export type ActiveExercise = {
   id: string;
   exercise: ExerciseRow;
   defaultRestSeconds: number;
+  manualRestSeconds?: number;
   sets: ActiveSet[];
   /** Per-workout snapshot of the exercise description/notes. */
   notes: string | null;
@@ -230,7 +231,7 @@ export function useActiveWorkoutState({ onSetCompleted }: { onSetCompleted?: (re
       toggleSetCompleted(exerciseId, setId, inputValues);
 
       if (willBeCompleted) {
-        if (onSetCompleted) {
+        if (onSetCompleted && restSecondsForExercise > 0) {
           onSetCompleted(restSecondsForExercise);
         }
 

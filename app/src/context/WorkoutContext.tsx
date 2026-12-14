@@ -68,6 +68,7 @@ type WorkoutContextValue = {
   toggleTimerPause: () => void;
   restDeadlineMs: number | null;
   restPresetSeconds: number;
+  setExerciseRest: (blockId: string, seconds: number, automatic?: boolean) => void;
   startRest: (seconds: number) => void;
   skipRest: () => void;
   resetWorkoutSession: () => void;
@@ -97,7 +98,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   const [restDeadlineMs, setRestDeadlineMs] = useState<number | null>(null);
   const [lastRestDuration, setLastRestDuration] = useState<number | null>(null);
   const [exerciseStopwatchById, setExerciseStopwatchById] = useState<Record<string, ExerciseStopwatchEntry>>({});
-  const [exerciseRestSnapshotById, setExerciseRestSnapshotById] = useState<Record<string, number>>({});
   const keepAwakeStateRef = useRef({ activated: false, deactivated: false });
   const historyGenerationRef = useRef(0);
   const interactedBlocksRef = useRef(new WeakSet<ActiveExercise>());
@@ -152,7 +152,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
   });
 
   const hasActiveWorkout = activeExercises.length > 0;
-  const prescribedRest = lastRestDuration ?? activeExercises[0]?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
+  const prescribedRest = lastRestDuration ?? activeExercises[0]?.manualRestSeconds ?? activeExercises[0]?.defaultRestSeconds ?? DEFAULT_REST_SECONDS;
   const restPresetSeconds = prescribedRest > 0 ? prescribedRest : DEFAULT_REST_SECONDS;
 
   const ensureWorkoutStarted = useCallback(() => {
@@ -174,7 +174,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     setWorkoutName(null);
     resetDraftRecovery();
     setExerciseStopwatchById({});
-    setExerciseRestSnapshotById({});
   }, [resetDraftRecovery]);
 
   useEffect(() => {
@@ -262,31 +261,15 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
 
       return hasChanges ? nextValue : currentValue;
     });
-
-    setExerciseRestSnapshotById((currentValue) => {
-      let hasChanges = false;
-      const nextValue: Record<string, number> = {};
-
-      for (const exercise of activeExercises) {
-        const existingValue = currentValue[exercise.id];
-
-        if (typeof existingValue === 'number') {
-          nextValue[exercise.id] = existingValue;
-          continue;
-        }
-
-        nextValue[exercise.id] = Math.max(0, Math.trunc(exercise.defaultRestSeconds));
-        hasChanges = true;
-      }
-
-      if (!hasChanges && Object.keys(currentValue).length !== Object.keys(nextValue).length) {
-        hasChanges = true;
-      }
-
-      return hasChanges ? nextValue : currentValue;
-    });
   }, [activeExercises]);
 
+  const setExerciseRest = useCallback((blockId: string, seconds: number, automatic?: boolean) => {
+    const duration = normalizeExerciseRestSeconds(seconds);
+    setActiveExercisesWithRef(current => current.map(block =>
+      block.id === blockId ? { ...block, defaultRestSeconds: automatic === false ? 0 : duration, manualRestSeconds: duration } : block
+    ));
+    setLastRestDuration(duration);
+  }, [setActiveExercisesWithRef]);
 
   const getExerciseRestSecondsByExerciseId = useCallback(() => {
     const restByExerciseId: Record<string, number> = {};
@@ -307,13 +290,11 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
         continue;
       }
 
-      const snapshotSeconds = exerciseRestSnapshotById[activeExerciseId];
-      const fallbackSeconds = Math.max(0, Math.trunc(activeExercise.defaultRestSeconds));
-      restByExerciseId[normalizedExerciseId] = Math.max(0, Math.trunc(snapshotSeconds ?? fallbackSeconds));
+      restByExerciseId[normalizedExerciseId] = normalizeExerciseRestSeconds(activeExercise.defaultRestSeconds);
     }
 
     return restByExerciseId;
-  }, [activeExercisesRef, exerciseRestSnapshotById, exerciseStopwatchById]);
+  }, [activeExercisesRef, exerciseStopwatchById]);
 
   const removeExercise = useCallback(
     (exerciseIndex: number) => {
@@ -324,16 +305,6 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
       if (exerciseId) {
         setExerciseStopwatchById((currentValue) => {
           if (!currentValue[exerciseId]) {
-            return currentValue;
-          }
-
-          const nextValue = { ...currentValue };
-          delete nextValue[exerciseId];
-          return nextValue;
-        });
-
-        setExerciseRestSnapshotById((currentValue) => {
-          if (currentValue[exerciseId] === undefined) {
             return currentValue;
           }
 
@@ -450,6 +421,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     toggleTimerPause,
     restDeadlineMs,
     restPresetSeconds,
+    setExerciseRest,
     startRest,
     skipRest,
     resetWorkoutSession,
@@ -485,6 +457,7 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     setActiveTemplateId,
     setWorkoutName,
     skipRest,
+    setExerciseRest,
     startRest,
     setActiveExercisesWithRef,
     updateSetInput,

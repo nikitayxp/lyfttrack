@@ -61,7 +61,7 @@ function initialsFromName(value: string): string {
     .toUpperCase();
 }
 
-function formatWeightKg(value: number | string | null | undefined): string {
+function formatWeightKg(value: number | string | null | undefined, language: string): string {
   const parsed =
     typeof value === 'number'
       ? value
@@ -73,7 +73,7 @@ function formatWeightKg(value: number | string | null | undefined): string {
     return '--';
   }
 
-  return Number.isInteger(parsed) ? `${parsed}` : parsed.toFixed(1);
+  return parsed.toLocaleString(language, { maximumFractionDigits: 2, useGrouping: false });
 }
 
 function formatDateShort(value: string, locale: string): string {
@@ -102,7 +102,7 @@ function getWeightTrend(
     return { trend: null, deltaKg: null };
   }
 
-  const delta = Number((latest.weight - previous.weight).toFixed(1));
+  const delta = Number((latest.weight - previous.weight).toFixed(2));
 
   if (!Number.isFinite(delta) || delta === 0) {
     return {
@@ -211,9 +211,13 @@ export default function ProfileScreen() {
   const openTrophyCollection = useCallback(() => setTrophySelection({ exerciseId: null }), []);
   useEffect(() => setTrophySelection(null), [authUserId]);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [performanceError, setPerformanceError] = useState<string | null>(null);
+  const [recordsFailed, setRecordsFailed] = useState(false);
+  const [weightFailed, setWeightFailed] = useState(false);
+  const [isLoadingWeight, setIsLoadingWeight] = useState(true);
+  const weightRequestRef = useRef(0);
+  const recordsRequestRef = useRef(0);
 
-  const [isLoadingPerformance, setIsLoadingPerformance] = useState(true);
+  const [isLoadingRecords, setIsLoadingRecords] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isWeightModalVisible, setIsWeightModalVisible] = useState(false);
   const [weightInput, setWeightInput] = useState('');
@@ -277,46 +281,69 @@ export default function ProfileScreen() {
       return t('profile.trendStable');
     }
 
-    const delta = formatWeightKg(weightTrend.deltaKg);
+    const delta = formatWeightKg(weightTrend.deltaKg, uiLanguage);
 
     if (weightTrend.trend === 'up') {
       return t('profile.trendUp', { delta });
     }
 
     return t('profile.trendDown', { delta });
-  }, [t, weightTrend.deltaKg, weightTrend.trend]);
+  }, [t, uiLanguage, weightTrend.deltaKg, weightTrend.trend]);
 
-  const loadPerformanceData = useCallback(async () => {
-    setIsLoadingPerformance(true);
-    setPerformanceError(null);
-
+  const loadWeights = useCallback(async () => {
+    const request = ++weightRequestRef.current;
+    setIsLoadingWeight(true);
+    setWeightFailed(false);
     try {
-      const [weightEntries, personalRecords] = await Promise.all([
-        getWeightHistory(),
-        getAllTimePRs(uiLanguage.startsWith('pt') ? 'pt' : 'en'),
-      ]);
-
-      setWeightHistory((currentHistory) => {
-        if (weightEntries.length === 0 && currentHistory.length > 0) {
-          console.warn('Weight history refresh returned empty. Preserving local history.');
-          return currentHistory;
+      const entries = await getWeightHistory();
+      if (request !== weightRequestRef.current) {
+        return;
+      }
+      setWeightHistory(current => {
+        if (current.some(entry => entry.id.startsWith('optimistic-'))) {
+          console.warn('Weight history refreshed while a measurement was being saved.');
+          return current;
         }
-
-        return weightEntries;
+        return entries;
       });
-      setAllTimePrs(personalRecords);
-    } catch (error) {
-      setPerformanceError(getErrorMessage(error));
+    } catch {
+      if (request === weightRequestRef.current) {
+        setWeightFailed(true);
+      }
     } finally {
-      setIsLoadingPerformance(false);
+      if (request === weightRequestRef.current) {
+        setIsLoadingWeight(false);
+      }
+    }
+  }, []);
+
+  const loadRecords = useCallback(async () => {
+    const request = ++recordsRequestRef.current;
+    setIsLoadingRecords(true);
+    setRecordsFailed(false);
+    try {
+      const records = await getAllTimePRs(uiLanguage.startsWith('pt') ? 'pt' : 'en');
+      if (request === recordsRequestRef.current) {
+        setAllTimePrs(records);
+      }
+    } catch {
+      if (request === recordsRequestRef.current) {
+        setRecordsFailed(true);
+      }
+    } finally {
+      if (request === recordsRequestRef.current) {
+        setIsLoadingRecords(false);
+      }
     }
   }, [uiLanguage]);
 
   const bootstrap = useCallback(async () => {
     const request = ++bootstrapRequestRef.current;
-    setIsLoadingPerformance(true);
+    setIsLoadingRecords(true);
     setProfileError(null);
-    setPerformanceError(null);
+    setRecordsFailed(false);
+    setIsLoadingWeight(true);
+    setWeightFailed(false);
 
     const authUserRequest = getSessionUserOrThrow();
     const profileRequest = getProfile().then(
@@ -327,6 +354,10 @@ export default function ProfileScreen() {
     const authUser = await authUserRequest.catch(error => {
       if (request === bootstrapRequestRef.current) {
         setProfileError(getErrorMessage(error));
+        setIsLoadingWeight(false);
+        setIsLoadingRecords(false);
+        setWeightFailed(true);
+        setRecordsFailed(true);
         stopInitialLoad();
       }
       return null;
@@ -344,7 +375,8 @@ export default function ProfileScreen() {
           if (data) setProfile(data);
           if (error) setProfileError(error);
         }),
-        loadPerformanceData(),
+        loadWeights(),
+        loadRecords(),
         getUserWorkoutMonthBuckets(authUser.id).then(months => {
           if (request === bootstrapRequestRef.current) setHistoryMonths(months);
         }),
@@ -352,7 +384,7 @@ export default function ProfileScreen() {
     } catch (error) {
       if (request === bootstrapRequestRef.current) setProfileError(getErrorMessage(error));
     }
-  }, [loadPerformanceData, reloadHistory, stopInitialLoad]);
+  }, [loadRecords, loadWeights, reloadHistory, stopInitialLoad]);
 
   useEffect(() => {
     const handle = setTimeout(() => {
@@ -370,6 +402,8 @@ export default function ProfileScreen() {
     void bootstrapRef.current();
     return () => {
       bootstrapRequestRef.current += 1;
+      recordsRequestRef.current += 1;
+      weightRequestRef.current += 1;
     };
   }, []);
 
@@ -435,7 +469,8 @@ export default function ProfileScreen() {
     try {
       await Promise.all([
         reloadHistory(authUserId),
-        loadPerformanceData(),
+        loadWeights(),
+        loadRecords(),
         getUserWorkoutMonthBuckets(authUserId).then(setHistoryMonths),
       ]);
     } catch (error) {
@@ -443,7 +478,7 @@ export default function ProfileScreen() {
     } finally {
       setIsRefreshing(false);
     }
-  }, [authUserId, isLoadingHistory, isRefreshing, loadPerformanceData, reloadHistory]);
+  }, [authUserId, isLoadingHistory, isRefreshing, loadRecords, loadWeights, reloadHistory]);
 
   const onEndReached = useCallback(() => {
     if (authUserId && !isRefreshing) {
@@ -472,10 +507,10 @@ export default function ProfileScreen() {
   }, []);
 
   const openWeightModal = useCallback(() => {
-    const initialValue = latestWeightEntry ? formatWeightKg(latestWeightEntry.weight) : '';
+    const initialValue = latestWeightEntry ? formatWeightKg(latestWeightEntry.weight, uiLanguage) : '';
     setWeightInput(initialValue === '--' ? '' : initialValue);
     setIsWeightModalVisible(true);
-  }, [latestWeightEntry]);
+  }, [latestWeightEntry, uiLanguage]);
 
   const closeWeightModal = useCallback(() => {
     if (isSavingWeight) {
@@ -526,6 +561,8 @@ export default function ProfileScreen() {
       recorded_at: optimisticTimestamp,
     };
 
+    weightRequestRef.current += 1;
+    setIsLoadingWeight(false);
     setIsSavingWeight(true);
     setWeightHistory((currentHistory) => mergeWeightEntryIntoHistory(currentHistory, optimisticEntry));
     setIsWeightModalVisible(false);
@@ -539,6 +576,9 @@ export default function ProfileScreen() {
       });
 
       const savedEntry = await addWeight(parsedValue);
+      const refreshRequest = ++weightRequestRef.current;
+      setIsLoadingWeight(false);
+      setWeightFailed(false);
 
       console.info('[weight-save-trace] profile_save_success', {
         traceId,
@@ -556,6 +596,9 @@ export default function ProfileScreen() {
       void (async () => {
         try {
           const nextHistory = await getWeightHistory();
+          if (refreshRequest !== weightRequestRef.current) {
+            return;
+          }
           console.info('[weight-save-trace] profile_refresh_after_save_ok', {
             traceId,
             count: nextHistory.length,
@@ -629,9 +672,20 @@ export default function ProfileScreen() {
 
         <View style={styles.heroCard}>
           <View style={styles.heroTopBar}>
-            <TouchableOpacity 
-              style={styles.settingsButton} 
-              activeOpacity={ACTIVE_OPACITY} 
+            <View style={styles.avatarFrame}>
+              {profileAvatarUrl ? (
+                <Image source={{ uri: profileAvatarUrl }} style={styles.avatarImage} />
+              ) : (
+                <Text style={styles.avatarFallbackText}>{initials}</Text>
+              )}
+            </View>
+            <View style={styles.identity}>
+              <Text style={styles.displayName} numberOfLines={2}>{displayName}</Text>
+              <Text style={styles.handle} numberOfLines={1}>{usernameHandle}</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.settingsButton}
+              activeOpacity={ACTIVE_OPACITY}
               onPress={handleOpenSettings}
               accessibilityRole="button"
               accessibilityLabel={t('profile.quickActions.settings', { defaultValue: 'Settings' })}
@@ -639,19 +693,6 @@ export default function ProfileScreen() {
               <Ionicons name="settings-outline" size={18} color={palette.textPrimary} />
             </TouchableOpacity>
           </View>
-
-          <View style={styles.avatarFrame}>
-            {profileAvatarUrl ? (
-              <Image source={{ uri: profileAvatarUrl }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatarFallback}>
-                <Text style={styles.avatarFallbackText}>{initials}</Text>
-              </View>
-            )}
-          </View>
-
-          <Text style={styles.displayName}>{displayName}</Text>
-          <Text style={styles.handle}>{usernameHandle}</Text>
 
           <View style={styles.quickActionsGrid}>
             <TouchableOpacity
@@ -661,9 +702,7 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('profile.quickActions.stats')}
             >
-              <View style={styles.quickActionIconWrap}>
-                <Ionicons name="stats-chart-outline" size={18} color={palette.accent} />
-              </View>
+              <Ionicons name="stats-chart-outline" size={18} color={palette.accent} />
               <Text style={styles.quickActionTileText}>{t('profile.quickActions.stats')}</Text>
             </TouchableOpacity>
 
@@ -674,9 +713,7 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('profile.quickActions.friends')}
             >
-              <View style={styles.quickActionIconWrap}>
-                <Ionicons name="people-outline" size={18} color={palette.accent} />
-              </View>
+              <Ionicons name="people-outline" size={18} color={palette.accent} />
               <Text style={styles.quickActionTileText}>{t('profile.quickActions.friends')}</Text>
             </TouchableOpacity>
 
@@ -687,72 +724,64 @@ export default function ProfileScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('profile.quickActions.editProfile')}
             >
-              <View style={styles.quickActionIconWrap}>
-                <Ionicons name="create-outline" size={18} color={palette.accent} />
-              </View>
+              <Ionicons name="create-outline" size={18} color={palette.accent} />
               <Text style={styles.quickActionTileText}>{t('profile.quickActions.editProfile')}</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-
-
         <View style={styles.bodyProgressCard}>
           <View style={styles.bodyProgressHeaderRow}>
-            <View style={styles.bodyProgressHeaderTextWrap}>
-              <Text style={styles.bodyProgressTitle}>{t('profile.bodyProgressTitle')}</Text>
-              <Text style={styles.bodyProgressSubtitle}>{t('profile.bodyProgressSubtitle')}</Text>
-            </View>
-
-            <TouchableOpacity 
-              style={styles.weightAddButton} 
-              activeOpacity={ACTIVE_OPACITY} 
-              onPress={openWeightModal}
-              accessibilityRole="button"
-              accessibilityLabel={t('profile.logWeightTitle', { defaultValue: 'Log Weight' })}
-            >
-              <Ionicons name="add" size={18} color={palette.textPrimary} />
-            </TouchableOpacity>
+            <Text style={styles.bodyProgressTitle}>{t('profile.bodyProgressTitle')}</Text>
+            {latestWeightEntry && !weightFailed && (
+              <TouchableOpacity
+                style={styles.weightAddButton}
+                activeOpacity={ACTIVE_OPACITY}
+                onPress={openWeightModal}
+                disabled={isSavingWeight}
+                accessibilityRole="button"
+                accessibilityLabel={t('profile.logWeightTitle')}
+              >
+                <Ionicons name="add" size={22} color={palette.accentLight} />
+              </TouchableOpacity>
+            )}
           </View>
 
-          <View style={styles.bodyWeightPrimaryRow}>
-            <Text style={styles.bodyWeightValue}>
-              {latestWeightEntry ? `${formatWeightKg(latestWeightEntry.weight)} kg` : '--'}
-            </Text>
-            {latestWeightEntry ? <Text style={styles.bodyWeightMeta}>{formatDateShort(latestWeightEntry.recorded_at, uiLanguage)}</Text> : null}
-          </View>
-
-          <View style={styles.bodyTrendBadge}>
-            <Ionicons
-              name={
-                weightTrend.trend === 'up'
-                  ? 'trending-up-outline'
-                  : weightTrend.trend === 'down'
-                    ? 'trending-down-outline'
-                    : 'remove-outline'
-              }
-              size={14}
-              color={
-                weightTrend.trend === 'up'
-                  ? palette.error
-                  : weightTrend.trend === 'down'
-                    ? palette.success
-                    : palette.textMuted
-              }
-            />
-            <Text style={styles.bodyTrendText}>{weightTrendText}</Text>
-          </View>
-
-          <BodyWeightChart entries={weightHistory} language={uiLanguage} />
+          {isLoadingWeight && !latestWeightEntry ? (
+            <ActivityIndicator accessibilityLabel={t('common.loading')} color={palette.accentLight} />
+          ) : weightFailed ? (
+            <>
+              <Text accessibilityRole="alert" style={styles.bodyProgressSubtitle}>{t('profile.weightUnavailable')}</Text>
+              <TouchableOpacity style={styles.weightAction} accessibilityRole="button" accessibilityLabel={t('profile.retryWeight')} onPress={() => void loadWeights()}>
+                <Text style={styles.weightActionText}>{t('profile.retryAction')}</Text>
+              </TouchableOpacity>
+            </>
+          ) : !latestWeightEntry ? (
+            <>
+              <Text style={styles.bodyProgressSubtitle}>{t('profile.firstWeight')}</Text>
+              <TouchableOpacity style={styles.weightAction} accessibilityRole="button" onPress={openWeightModal} accessibilityLabel={t('profile.logWeightTitle')}>
+                <Text style={styles.weightActionText}>{t('profile.logWeightTitle')}</Text>
+              </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <View style={styles.bodyWeightPrimaryRow}>
+                <Text style={styles.bodyWeightValue}>{`${formatWeightKg(latestWeightEntry.weight, uiLanguage)} kg`}</Text>
+                <Text style={styles.bodyWeightMeta}>{formatDateShort(latestWeightEntry.recorded_at, uiLanguage)}</Text>
+              </View>
+              <Text style={styles.bodyTrendText}>{weightTrendText}</Text>
+              {previousWeightEntry && <BodyWeightChart entries={weightHistory} language={uiLanguage} />}
+            </>
+          )}
         </View>
 
         <TrophyRoomPreview
           key={authUserId ?? 'guest'}
           records={allTimePrs}
           language={uiLanguage}
-          loading={isLoadingPerformance}
-          error={performanceError}
-          onRetry={() => void loadPerformanceData()}
+          loading={isLoadingRecords}
+          error={recordsFailed ? t('profile.recordsUnavailable') : null}
+          onRetry={() => void loadRecords()}
           onSelect={openTrophy}
           onBrowse={openTrophyCollection}
         />
@@ -785,7 +814,8 @@ export default function ProfileScreen() {
     openTrophy,
     openTrophyCollection,
     authUserId,
-    loadPerformanceData,
+    loadRecords,
+    loadWeights,
     bootstrap,
     displayName,
     handleEditProfile,
@@ -797,10 +827,13 @@ export default function ProfileScreen() {
     historyPeriodKey,
     historySearchInput,
     initials,
-    isLoadingPerformance,
+    isLoadingRecords,
     latestWeightEntry,
     openWeightModal,
-    performanceError,
+    recordsFailed,
+    isLoadingWeight,
+    weightFailed,
+    isSavingWeight,
     profileAvatarUrl,
     profileError,
     t,
@@ -808,7 +841,7 @@ export default function ProfileScreen() {
     weightTrendText,
     usernameHandle,
     weightHistory,
-    weightTrend,
+    previousWeightEntry,
   ]);
 
   const emptyComponent = useMemo(() => {
@@ -942,9 +975,9 @@ export default function ProfileScreen() {
             <TextInput
               accessibilityLabel={t('profile.logWeightTitle', { defaultValue: 'Log Weight' })}
               value={weightInput}
-              onChangeText={(value) => setWeightInput(sanitizeDecimalText(value).slice(0, 8))}
+              onChangeText={(value) => setWeightInput(sanitizeDecimalText(value).slice(0, 8).replace('.', uiLanguage.startsWith('pt') ? ',' : '.'))}
               keyboardType="decimal-pad"
-              placeholder="Ex: 79.4"
+              placeholder={uiLanguage.startsWith('pt') ? '79,4' : '79.4'}
               placeholderTextColor={palette.textMuted}
               style={styles.quickLogInput}
               editable={!isSavingWeight}
@@ -1052,20 +1085,18 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   heroCard: {
-    borderRadius: Radius.card,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: CARD_BG,
-    paddingHorizontal: 16,
-    paddingVertical: 20,
-    alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 16,
   },
   heroTopBar: {
-    width: '100%',
     flexDirection: 'row',
-    justifyContent: 'flex-end',
-    marginBottom: 8,
+    alignItems: 'center',
+    columnGap: 12,
+    marginBottom: 14,
+  },
+  identity: {
+    flex: 1,
+    minWidth: 0,
+    rowGap: 2,
   },
   settingsButton: {
     width: 44,
@@ -1114,74 +1145,46 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   avatarFrame: {
-    width: 90,
-    height: 90,
-    borderRadius: 45,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.bgPrimary,
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    backgroundColor: palette.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 10,
+    overflow: 'hidden',
   },
   avatarImage: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-  },
-  avatarFallback: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: palette.bgPrimary,
+    width: '100%',
+    height: '100%',
   },
   avatarFallbackText: {
-    color: palette.textPrimary,
-    fontSize: 30,
+    color: palette.accentLight,
+    fontSize: 22,
     fontWeight: '700',
   },
   displayName: {
     color: palette.textPrimary,
-    fontSize: 28,
+    fontSize: 21,
     fontWeight: '700',
-    marginBottom: 0,
-    letterSpacing: -0.9,
   },
   handle: {
     color: palette.textMuted,
     fontSize: 13,
-    fontWeight: '700',
-    marginBottom: 12,
   },
   quickActionsGrid: {
-    width: '100%',
     flexDirection: 'row',
-    columnGap: 10,
+    columnGap: 6,
   },
   quickActionTile: {
     flex: 1,
-    minHeight: 88,
+    minHeight: 64,
     borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.surfaceAlt,
+    backgroundColor: palette.surface,
     alignItems: 'center',
     justifyContent: 'center',
-    rowGap: 8,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
-  },
-  quickActionIconWrap: {
-    width: 34,
-    height: 34,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    borderColor: palette.accent,
-    backgroundColor: 'rgba(59,130,246,0.10)',
-    alignItems: 'center',
-    justifyContent: 'center',
+    rowGap: 6,
+    paddingHorizontal: 2,
+    paddingVertical: 8,
   },
   quickActionTileText: {
     color: palette.textPrimary,
@@ -1206,10 +1209,8 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     columnGap: 6,
   },
-  bodyProgressHeaderTextWrap: {
-    flex: 1,
-  },
   bodyProgressTitle: {
+    flex: 1,
     color: palette.textPrimary,
     fontSize: 20,
     fontWeight: '700',
@@ -1231,7 +1232,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  weightAction: {
+    marginTop: 12,
+    minHeight: 44,
+    backgroundColor: palette.accentStrong,
+    borderRadius: Radius.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weightActionText: {
+    color: palette.textPrimary,
+    fontWeight: '700',
+    fontSize: 15,
+  },
   bodyWeightPrimaryRow: {
+    flexWrap: 'wrap',
     flexDirection: 'row',
     alignItems: 'flex-end',
     justifyContent: 'space-between',
@@ -1250,23 +1265,11 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     marginBottom: 4,
   },
-  bodyTrendBadge: {
-    marginTop: 6,
-    alignSelf: 'flex-start',
-    borderRadius: Radius.xs,
-    borderWidth: 1,
-    borderColor: palette.border,
-    backgroundColor: palette.bgPrimary,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    flexDirection: 'row',
-    alignItems: 'center',
-    columnGap: 5,
-  },
   bodyTrendText: {
     color: palette.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
   },
   statusCardCompact: {
     borderRadius: Radius.md,

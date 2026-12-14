@@ -157,6 +157,8 @@ export default function ActiveWorkout() {
 
   const [exercisePickerVisible, setExercisePickerVisible] = useState(false);
   const [expandedExerciseActionsId, setExpandedExerciseActionsId] = useState<string | null>(null);
+  const pickerInput = useRef<React.ComponentRef<typeof TextInput>>(null);
+  const [pickerFiltersOpen, setPickerFiltersOpen] = useState(false);
   const [exercisePickerQuery, setExercisePickerQuery] = useState('');
   const [selectedMuscleFilter, setSelectedMuscleFilter] = useState<ExerciseLibraryMuscleFilter | 'recent' | 'custom'>('all');
   const [selectedEquipmentFilter, setSelectedEquipmentFilter] = useState<ExerciseLibraryEquipmentFilter>('all');
@@ -168,6 +170,8 @@ export default function ActiveWorkout() {
     error: exerciseLoadError,
     retry: retryExercises,
   } = useActiveExercisePicker(exercisePickerVisible, selectedMuscleFilter, selectedEquipmentFilter);
+  const activeFilterCount = Number(selectedMuscleFilter !== 'all') + Number(selectedEquipmentFilter !== 'all');
+  const filterLabel = activeFilterCount > 0 ? `${t('workout.pickerFilters')} (${activeFilterCount})` : t('workout.pickerFilters');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
@@ -1036,32 +1040,32 @@ export default function ActiveWorkout() {
                 </TouchableOpacity>
               </View>
 
-              <View style={styles.pickerToolbar}>
-                <View style={styles.pickerSearchBar}>
-                  <Ionicons name="search" size={18} color={palette.textMuted} />
-                  <TextInput
-                    accessibilityLabel={t('accessibility.searchExercises', { defaultValue: 'Search exercises' })}
-                    value={exercisePickerQuery}
-                    onChangeText={setExercisePickerQuery}
-                    placeholder={t('workout.searchExercisesPlaceholder')}
-                    placeholderTextColor={palette.textMuted}
-                    style={styles.pickerSearchInput}
-                    autoCorrect={false}
-                    autoCapitalize="none"
-                  />
-                </View>
-                <TouchableOpacity
-                  style={styles.modalCustomButton}
-                  activeOpacity={ACTIVE_OPACITY}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('workout.customLabel')}
-                  onPress={() => {
-                    closeExercisePicker();
-                    setCreateExerciseVisible(true);
-                  }}
-                >
-                  <Text style={styles.modalCustomButtonText}>{t('workout.customLabel')}</Text>
-                </TouchableOpacity>
+              <View style={styles.pickerSearchBar}>
+                <Ionicons name="search" size={18} color={palette.textMuted} />
+                <TextInput
+                  ref={pickerInput}
+                  accessibilityLabel={t('accessibility.searchExercises', { defaultValue: 'Search exercises' })}
+                  value={exercisePickerQuery}
+                  onChangeText={setExercisePickerQuery}
+                  placeholder={t('workout.searchExercisesPlaceholder')}
+                  placeholderTextColor={palette.textMuted}
+                  style={styles.pickerSearchInput}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                />
+                {exercisePickerQuery.length > 0 && (
+                  <TouchableOpacity
+                    accessibilityRole="button"
+                    accessibilityLabel={t('accessibility.clearExerciseSearch')}
+                    style={styles.clearPickerSearch}
+                    onPress={() => {
+                      setExercisePickerQuery('');
+                      pickerInput.current?.focus();
+                    }}
+                  >
+                    <Ionicons name="close-circle" size={20} color={palette.textMuted} />
+                  </TouchableOpacity>
+                )}
               </View>
 
               <SectionList
@@ -1069,63 +1073,97 @@ export default function ActiveWorkout() {
                 keyExtractor={(exercise) => exercise.id}
                 ListHeaderComponent={(
                   <>
-                    <Text style={styles.filterChipsSectionLabel}>{t('workout.muscleGroup')}</Text>
-                    <ScrollView
-                      horizontal
-                      nestedScrollEnabled
-                      showsHorizontalScrollIndicator={false}
-                      keyboardShouldPersistTaps="handled"
-                      style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
-                      contentContainerStyle={styles.filterChipsContent}
-                    >
-                      {MUSCLE_FILTER_CHIP_KEYS.map((filterKey) => {
-                        const isSelected = filterKey === selectedMuscleFilter;
+                    <View style={styles.pickerToolbar}>
+                      <TouchableOpacity
+                        accessibilityRole="button"
+                        accessibilityLabel={filterLabel}
+                        aria-expanded={pickerFiltersOpen}
+                        accessibilityState={{ expanded: pickerFiltersOpen }}
+                        style={styles.modalCustomButton}
+                        onPress={() => setPickerFiltersOpen(open => !open)}
+                      >
+                        <Ionicons name="options-outline" size={18} color={palette.textPrimary} />
+                        <Text style={styles.modalCustomButtonText}>{filterLabel}</Text>
+                        <Ionicons name={pickerFiltersOpen ? 'chevron-up' : 'chevron-down'} size={14} color={palette.textMuted} />
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.modalCustomButton}
+                        activeOpacity={ACTIVE_OPACITY}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('workout.customLabel')}
+                        onPress={() => {
+                          closeExercisePicker();
+                          setCreateExerciseVisible(true);
+                        }}
+                      >
+                        <Text style={styles.modalCustomButtonText}>{t('workout.customLabel')}</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {pickerFiltersOpen && (
+                      <>
+                        <Text style={styles.filterChipsSectionLabel}>{t('workout.muscleGroup')}</Text>
+                        <ScrollView
+                          horizontal
+                          nestedScrollEnabled
+                          showsHorizontalScrollIndicator={false}
+                          keyboardShouldPersistTaps="handled"
+                          style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
+                          contentContainerStyle={styles.filterChipsContent}
+                        >
+                          {MUSCLE_FILTER_CHIP_KEYS.map((filterKey) => {
+                            const isSelected = filterKey === selectedMuscleFilter;
 
-                        return (
-                          <TouchableOpacity
-                            key={filterKey}
-                            style={[styles.filterChip, isSelected && styles.filterChipSelected]}
-                            activeOpacity={ACTIVE_OPACITY}
-                            onPress={() => setSelectedMuscleFilter(filterKey)}
-                            accessibilityRole="button"
-                            accessibilityLabel={getMuscleFilterLabel(filterKey)}
-                          >
-                            <Text style={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}>
-                              {getMuscleFilterLabel(filterKey)}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
+                            return (
+                              <TouchableOpacity
+                                key={filterKey}
+                                style={[styles.filterChip, isSelected && styles.filterChipSelected]}
+                                activeOpacity={ACTIVE_OPACITY}
+                                onPress={() => setSelectedMuscleFilter(filterKey)}
+                                accessibilityRole="button"
+                                aria-pressed={isSelected}
+                                accessibilityState={{ selected: isSelected }}
+                                accessibilityLabel={getMuscleFilterLabel(filterKey)}
+                              >
+                                <Text style={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}>
+                                  {getMuscleFilterLabel(filterKey)}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
 
-                    <Text style={styles.filterChipsSectionLabel}>{t('workout.equipment')}</Text>
-                    <ScrollView
-                      horizontal
-                      nestedScrollEnabled
-                      showsHorizontalScrollIndicator={false}
-                      keyboardShouldPersistTaps="handled"
-                      style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
-                      contentContainerStyle={styles.filterChipsContent}
-                    >
-                      {EQUIPMENT_FILTER_CHIP_KEYS.map((filterKey) => {
-                        const isSelected = filterKey === selectedEquipmentFilter;
+                        <Text style={styles.filterChipsSectionLabel}>{t('workout.equipment')}</Text>
+                        <ScrollView
+                          horizontal
+                          nestedScrollEnabled
+                          showsHorizontalScrollIndicator={false}
+                          keyboardShouldPersistTaps="handled"
+                          style={[styles.filterChipsScroll, isWeb && styles.filterChipsScrollWeb]}
+                          contentContainerStyle={styles.filterChipsContent}
+                        >
+                          {EQUIPMENT_FILTER_CHIP_KEYS.map((filterKey) => {
+                            const isSelected = filterKey === selectedEquipmentFilter;
 
-                        return (
-                          <TouchableOpacity
-                            key={filterKey}
-                            style={[styles.filterChip, isSelected && styles.filterChipSelected]}
-                            activeOpacity={ACTIVE_OPACITY}
-                            onPress={() => setSelectedEquipmentFilter(filterKey)}
-                            accessibilityRole="button"
-                            accessibilityLabel={getEquipmentFilterLabel(filterKey)}
-                          >
-                            <Text style={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}>
-                              {getEquipmentFilterLabel(filterKey)}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
+                            return (
+                              <TouchableOpacity
+                                key={filterKey}
+                                style={[styles.filterChip, isSelected && styles.filterChipSelected]}
+                                activeOpacity={ACTIVE_OPACITY}
+                                onPress={() => setSelectedEquipmentFilter(filterKey)}
+                                accessibilityRole="button"
+                                aria-pressed={isSelected}
+                                accessibilityState={{ selected: isSelected }}
+                                accessibilityLabel={getEquipmentFilterLabel(filterKey)}
+                              >
+                                <Text style={[styles.filterChipText, isSelected && styles.filterChipTextSelected]}>
+                                  {getEquipmentFilterLabel(filterKey)}
+                                </Text>
+                              </TouchableOpacity>
+                            );
+                          })}
+                        </ScrollView>
+                      </>
+                    )}
                   </>
                 )}
                 style={styles.modalList}
@@ -1795,8 +1833,9 @@ const styles = StyleSheet.create({
   pickerToolbar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
-    marginBottom: 14,
+    justifyContent: 'space-between',
+    gap: 6,
+    marginBottom: 8,
   },
   modalHandle: {
     alignSelf: 'center',
@@ -1837,9 +1876,14 @@ const styles = StyleSheet.create({
   modalListContent: {
     paddingBottom: 6,
   },
+  clearPickerSearch: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   pickerSearchBar: {
-    flex: 1,
-    minWidth: 172,
+    marginBottom: 6,
     backgroundColor: palette.inputBackground,
     borderWidth: 1,
     borderColor: palette.inputBorder,
@@ -1851,6 +1895,8 @@ const styles = StyleSheet.create({
   },
   pickerSearchInput: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 44,
     marginLeft: 8,
     color: palette.textPrimary,
     fontSize: 15,

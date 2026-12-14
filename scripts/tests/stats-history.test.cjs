@@ -1,10 +1,14 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const loadSource = require('./load-source.cjs');
-function setup({ count = 1005, oneWorkoutPerSet = false, failLater = false, fractionalRecords = false, distinctExercises = false, unfinished = false, equalWeightRecords = false, nestedSetCap, summaryFixture, trophyError, trophyFixture } = {}) {
+function setup({ workoutDates, count = 1005, oneWorkoutPerSet = false, failLater = false, fractionalRecords = false, distinctExercises = false, unfinished = false, equalWeightRecords = false, nestedSetCap, summaryFixture, trophyError, trophyFixture } = {}) {
     const user = 'owner';
     const now = Date.now();
     const workouts = Array.from({ length: oneWorkoutPerSet ? count : Math.ceil(count / 100) }, (_, i) => ({ id: `w${String(i).padStart(6, '0')}`, user_id: user, start_time: new Date(now - 86400000).toISOString(), end_time: new Date(now - 82800000).toISOString() }));
+    workoutDates?.forEach((date, index) => {
+        workouts[index].start_time = date;
+        workouts[index].end_time = new Date(Date.parse(date) + 600000).toISOString();
+    });
     const sets = Array.from({ length: count }, (_, i) => ({ id: `s${String(i).padStart(6, '0')}`, exercise_id: i === count - 1 ? 'second' : 'first', weight: i === count - 1 ? 1 : 10, reps: 2, rir: 2, set_type: 'normal', set_number: i % 100 + 1, workout_id: workouts[oneWorkoutPerSet ? i : Math.floor(i / 100)].id, workouts: workouts[oneWorkoutPerSet ? i : Math.floor(i / 100)], exercises: { id: i === count - 1 ? 'second' : 'first', name: i === count - 1 ? 'Second' : 'First', muscle_group: 'chest' } }));
     if (fractionalRecords || equalWeightRecords) {
         sets[0].weight = equalWeightRecords ? 50 : 10.06;
@@ -52,6 +56,7 @@ function setup({ count = 1005, oneWorkoutPerSet = false, failLater = false, frac
                 not(key, _operator, v) { filter(key, value => value !== v); return query; },
                 gt(key, v) { filter(key, value => value > v); if (key === 'id')
                     call.cursor = v; return query; },
+                lte(key, v) { call.filters.push(r => value(r, key) <= v); return query; },
                 gte(key, v) { call.filters.push(r => value(r, key) >= v); return query; },
                 in(key, values) { call.filters.push(r => values.includes(value(r, key))); return query; },
                 order(key, { ascending, referencedTable }) { (referencedTable === 'sets' ? call.nestedOrders : call.orders).push({ key: key.replace('workouts(end_time)', 'workouts.end_time'), ascending }); return query; },
@@ -95,6 +100,39 @@ test('record muscle metadata is available without another catalog query', async 
     const records = await stats.getAllTimePRs();
     assert.ok(records.every(record => record.muscleKey === 'chest'));
 });
+test('the dashboard keeps empty weeks between sessions and through this Monday', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-12T00:00:00Z') });
+    const { stats } = setup({ count: 2, oneWorkoutPerSet: true, workoutDates: ['2025-12-22T11:00:00Z', '2026-01-05T11:00:00Z'] });
+    const rows = await stats.getWeeklyDashboardMetrics('pt-PT');
+    assert.deepEqual(Array.from(rows, row => row.weekKey), ['2025-12-22', '2025-12-29', '2026-01-05', '2026-01-12']);
+    assert.equal(rows[1].weekLabel, '29/12/25');
+    assert.equal(rows[3].workouts, 0);
+    assert.equal(rows.reduce((total, row) => total + row.volumeKg, 0), 22);
+    assert.equal(rows.reduce((total, row) => total + row.repsTotal, 0), 4);
+    assert.equal(rows.reduce((total, row) => total + row.durationMinutes, 0), 20);
+});
+
+test('the dashboard waits for Monday in UTC before starting another week', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-11T23:59:59Z') });
+    const { stats } = setup({ count: 1, workoutDates: ['2025-12-29T11:00:00Z'] });
+    const rows = await stats.getWeeklyDashboardMetrics('en-US');
+    assert.equal(rows.length, 2);
+    assert.equal(rows[1].weekKey, '2026-01-05');
+    assert.notEqual(rows[1].weekLabel, '05/01/26');
+});
+
+test('the rolling 84 days include the partial first week but exclude future workouts', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-01-12T12:00:00Z') });
+    const { stats } = setup({ count: 3, oneWorkoutPerSet: true, workoutDates: [
+        '2025-10-20T11:00:00.000Z', '2025-10-20T13:00:00.000Z', '2026-01-19T11:00:00.000Z',
+    ] });
+    const rows = await stats.getWeeklyDashboardMetrics('pt-PT');
+    assert.equal(rows[0].weekKey, '2025-10-20');
+    assert.equal(rows.at(-1).weekKey, '2026-01-12');
+    assert.equal(rows.length, 13);
+    assert.equal(rows.reduce((total, row) => total + row.workouts, 0), 1);
+});
+
 test('different workouts with identical timestamps each contribute their duration', async () => {
     const { stats } = setup();
     const points = await stats.getWeeklyDashboardMetrics();

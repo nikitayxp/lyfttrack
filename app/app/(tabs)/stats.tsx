@@ -1,3 +1,4 @@
+import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Animated, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { BarChart } from '@/components/common/WorkoutCharts';
@@ -79,7 +80,6 @@ export default function StatsScreen() {
   const [dashboardError, setDashboardError] = useState<string | null>(null);
   const [volumeError, setVolumeError] = useState<string | null>(null);
   const [selectedDashboardIndex, setSelectedDashboardIndex] = useState<number | null>(null);
-  const [referenceTime, setReferenceTime] = useState(() => Date.now());
   const [selectedVolumeIndex, setSelectedVolumeIndex] = useState<number | null>(null);
 
   const [dashboardContainerWidth, setDashboardContainerWidth] = useState(0);
@@ -93,7 +93,6 @@ export default function StatsScreen() {
     try {
       const rows = await getWeeklyDashboardMetrics(localeTag, 12);
       setDashboardRows(rows);
-      setReferenceTime(Date.now());
     } catch (err) {
       setDashboardError(err instanceof Error ? err.message : t('common.unknownError'));
       setDashboardRows([]);
@@ -123,12 +122,9 @@ export default function StatsScreen() {
     () =>
       dashboardRows.map((item, i) => ({
         value: Math.max(0, metricValueOf(item, dashboardMetric)),
-        label: i % 4 === 0 ? item.weekLabel : '',
-        frontColor: i === selectedDashboardIndex ? palette.accentLight : CHART_NEON,
-        onPress: () => {
-          setSelectedDashboardIndex(i);
-          setReferenceTime(Date.now());
-        },
+        label: i % 4 === 0 && i < dashboardRows.length - 1 ? item.weekLabel : '',
+        frontColor: i === selectedDashboardIndex ? palette.accentLight : palette.textMuted,
+        onPress: () => setSelectedDashboardIndex(i),
       })),
     [dashboardRows, dashboardMetric, selectedDashboardIndex]
   );
@@ -186,26 +182,21 @@ export default function StatsScreen() {
 
   const selectedHeadline = useMemo(() => {
     if (!selectedDashboardPoint) return null;
-    const value = metricValueOf(selectedDashboardPoint, dashboardMetric);
+    const value = metricValueOf(selectedDashboardPoint, dashboardMetric).toLocaleString(localeTag);
     if (dashboardMetric === 'duration') {
-      return `${formatCompactAxisNumber(value)} ${t('stats.unitMin')}`;
+      return `${value} ${t('stats.unitMin')}`;
     }
     if (dashboardMetric === 'reps') {
-      return `${formatCompactAxisNumber(value)} ${t('stats.unitReps')}`;
+      return `${value} ${t('stats.unitReps')}`;
     }
-    return `${formatCompactAxisNumber(value)} ${t('stats.unitKg')}`;
-  }, [selectedDashboardPoint, dashboardMetric, t]);
+    return `${value} ${t('stats.unitKg')}`;
+  }, [selectedDashboardPoint, dashboardMetric, localeTag, t]);
 
-  const weeksAgoLabel = useMemo(() => {
+  const weeksAgo = dashboardRows.length - 1 - (selectedDashboardIndex ?? 0);
+  const weekLabel = useMemo(() => {
     if (!selectedDashboardPoint) return null;
-    // Use floor so a week only counts as "N weeks ago" after it has fully elapsed.
-    // Math.round made Fri–Sun of the current week show "1 weeks ago".
-    const weeks = Math.max(
-      0,
-      Math.floor((referenceTime - new Date(`${selectedDashboardPoint.weekKey}T12:00:00.000Z`).getTime()) / (7 * 24 * 60 * 60 * 1000))
-    );
-    return t('stats.weeksAgo', { count: weeks });
-  }, [referenceTime, selectedDashboardPoint, t]);
+    return weeksAgo === 0 ? t('stats.thisWeek') : t('stats.weeksAgo', { count: weeksAgo });
+  }, [selectedDashboardPoint, weeksAgo, t]);
 
   const metricTabs: { key: WeeklyDashboardMetric; label: string }[] = [
     { key: 'duration', label: t('stats.metricDuration') },
@@ -226,14 +217,54 @@ export default function StatsScreen() {
         <View style={styles.panelHeader}>
           <Text style={styles.cardTitle}>{t('stats.panelTitle')}</Text>
           <View style={styles.rangeChip}>
-            <Text style={styles.rangeChipText}>{t('stats.rangeLast3Months')}</Text>
+            <Text style={styles.rangeChipText}>{t('stats.rangeLast84Days')}</Text>
           </View>
         </View>
 
-        {selectedHeadline ? (
+        <View style={styles.metricTabsRow}>
+          {metricTabs.map((tab) => {
+            const isActive = dashboardMetric === tab.key;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isActive }}
+                aria-pressed={isActive}
+                style={[styles.metricTab, isActive && styles.metricTabActive]}
+                activeOpacity={ACTIVE_OPACITY}
+                onPress={() => setDashboardMetric(tab.key)}
+              >
+                <Text style={[styles.metricTabText, isActive && styles.metricTabTextActive]}>{tab.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {selectedHeadline && selectedDashboardPoint && selectedDashboardIndex !== null ? (
           <View style={styles.headlineWrap}>
-            <Text style={styles.headlineValue}>{selectedHeadline}</Text>
-            {weeksAgoLabel ? <Text style={styles.headlineMeta}>{selectedDashboardPoint?.weekLabel} · {weeksAgoLabel}</Text> : null}
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t('stats.previousWeek')}
+              disabled={selectedDashboardIndex === 0}
+              style={styles.weekButton}
+              onPress={() => setSelectedDashboardIndex(selectedDashboardIndex - 1)}
+            >
+              <Ionicons name="chevron-back" size={22} color={selectedDashboardIndex === 0 ? palette.borderStrong : palette.textPrimary} />
+            </TouchableOpacity>
+            <View style={styles.weekSummary} accessibilityLiveRegion="polite">
+              <Text style={styles.headlineMeta}>{weekLabel}</Text>
+              <Text style={styles.headlineValue}>{selectedHeadline}</Text>
+              <Text style={styles.headlineMeta}>{selectedDashboardPoint.weekLabel}</Text>
+            </View>
+            <TouchableOpacity
+              accessibilityRole="button"
+              accessibilityLabel={t('stats.nextWeek')}
+              disabled={weeksAgo === 0}
+              style={styles.weekButton}
+              onPress={() => setSelectedDashboardIndex(selectedDashboardIndex + 1)}
+            >
+              <Ionicons name="chevron-forward" size={22} color={weeksAgo === 0 ? palette.borderStrong : palette.textPrimary} />
+            </TouchableOpacity>
           </View>
         ) : null}
 
@@ -248,11 +279,11 @@ export default function StatsScreen() {
             <Text style={styles.placeholderText}>{t('stats.noDashboardData')}</Text>
           </View>
         ) : (
-          <View style={styles.chartWrap} onLayout={(event) => setDashboardContainerWidth(event.nativeEvent.layout.width)}>
+          <View style={[styles.chartWrap, styles.dashboardChart]} onLayout={(event) => setDashboardContainerWidth(event.nativeEvent.layout.width)}>
             {dashboardContainerWidth > 0 ? <BarChart
               data={dashboardBarData}
               width={dashboardLayout.width}
-              height={220}
+              height={160}
               maxValue={dashboardMaxValue}
               barWidth={dashboardLayout.barWidth}
               spacing={dashboardLayout.spacing}
@@ -261,8 +292,6 @@ export default function StatsScreen() {
               disableScroll
               roundedTop
               frontColor={CHART_NEON}
-              gradientColor="#60A5FA"
-              showGradient
               yAxisColor={palette.borderStrong}
               xAxisColor={palette.borderStrong}
               yAxisLabelWidth={50}
@@ -279,22 +308,6 @@ export default function StatsScreen() {
             /> : null}
           </View>
         )}
-
-        <View style={styles.metricTabsRow}>
-          {metricTabs.map((tab) => {
-            const isActive = dashboardMetric === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                style={[styles.metricTab, isActive && styles.metricTabActive]}
-                activeOpacity={ACTIVE_OPACITY}
-                onPress={() => setDashboardMetric(tab.key)}
-              >
-                <Text style={[styles.metricTabText, isActive && styles.metricTabTextActive]}>{tab.label}</Text>
-              </TouchableOpacity>
-            );
-          })}
-        </View>
       </View>
 
       <View style={styles.card}>
@@ -426,13 +439,24 @@ const styles = StyleSheet.create({
   },
   headlineWrap: {
     flexDirection: 'row',
-    alignItems: 'baseline',
-    columnGap: 10,
+    alignItems: 'center',
+  },
+  weekButton: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  weekSummary: {
+    flex: 1,
+    alignItems: 'center',
+    gap: 2,
   },
   headlineValue: {
     color: palette.textPrimary,
-    fontSize: 28,
+    fontSize: 26,
     fontWeight: '900',
+    textAlign: 'center',
   },
   headlineMeta: {
     color: palette.textMuted,
@@ -448,6 +472,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 12,
+  },
+  dashboardChart: {
+    minHeight: 220,
+    paddingBottom: 8,
   },
   chartWrap: {
     borderRadius: Radius.button,
@@ -475,14 +503,14 @@ const styles = StyleSheet.create({
   },
   metricTab: {
     flex: 1,
-    minHeight: 36,
+    minHeight: 44,
     borderRadius: Radius.pill,
     borderWidth: 1,
     borderColor: palette.borderStrong,
     backgroundColor: palette.surfaceAlt,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 8,
+    paddingHorizontal: 2,
   },
   metricTabActive: {
     borderColor: palette.accent,

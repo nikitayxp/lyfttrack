@@ -523,14 +523,16 @@ export async function getWeeklyDashboardMetrics(
   weeksBack = 12
 ): Promise<WeeklyDashboardPoint[]> {
   const user = await getSessionUserOrThrow();
-  const sinceIso = new Date(Date.now() - weeksBack * 7 * 24 * 60 * 60 * 1000).toISOString();
+  const now = new Date();
+  const sinceIso = new Date(now.getTime() - weeksBack * 7 * 24 * 60 * 60 * 1000).toISOString();
 
   const workouts = await loadAllRows(() => supabase
     .from('workouts')
     .select('id, start_time, end_time')
     .eq('user_id', user.id)
     .not('end_time', 'is', null)
-    .gte('start_time', sinceIso),
+    .gte('start_time', sinceIso)
+    .lte('start_time', now.toISOString()),
     'Unable to load dashboard workouts'
   );
 
@@ -544,7 +546,8 @@ export async function getWeeklyDashboardMetrics(
     .select('id, workout_id, weight, reps, workouts!inner(user_id, start_time, end_time)')
     .eq('workouts.user_id', user.id)
     .not('workouts.end_time', 'is', null)
-    .gte('workouts.start_time', sinceIso),
+    .gte('workouts.start_time', sinceIso)
+    .lte('workouts.start_time', now.toISOString()),
     'Unable to load dashboard sets'
   );
 
@@ -561,25 +564,42 @@ export async function getWeeklyDashboardMetrics(
 
   const weekMap = new Map<string, WeeklyDashboardPoint>();
 
+  const emptyWeek = (weekKey: string): WeeklyDashboardPoint => ({
+    weekKey,
+    weekLabel: formatProgressLabel(weekKey, localeTag),
+    volumeKg: 0,
+    durationMinutes: 0,
+    repsTotal: 0,
+    workouts: 0,
+  });
+
   for (const workout of workoutRows) {
     const start = new Date(workout.start_time);
     if (!Number.isFinite(start.getTime())) continue;
     const weekKey = getWeekStartKey(start);
     const setsAgg = volumeByWorkout.get(workout.id) ?? { volumeKg: 0, repsTotal: 0 };
-    const current = weekMap.get(weekKey) ?? {
-      weekKey,
-      weekLabel: formatProgressLabel(weekKey, localeTag),
-      volumeKg: 0,
-      durationMinutes: 0,
-      repsTotal: 0,
-      workouts: 0,
-    };
+    const current = weekMap.get(weekKey) ?? emptyWeek(weekKey);
 
     current.volumeKg += setsAgg.volumeKg;
     current.repsTotal += setsAgg.repsTotal;
     current.durationMinutes += getWorkoutDurationMinutes(workout.start_time, workout.end_time);
     current.workouts += 1;
     weekMap.set(weekKey, current);
+  }
+
+  const firstWeek = [...weekMap.keys()].sort()[0];
+  if (!firstWeek) {
+    return [];
+  }
+
+  const currentWeek = getWeekStartKey(now);
+  const cursor = new Date(firstWeek);
+  while (cursor.toISOString().slice(0, 10) < currentWeek) {
+    cursor.setUTCDate(cursor.getUTCDate() + 7);
+    const key = cursor.toISOString().slice(0, 10);
+    if (!weekMap.has(key)) {
+      weekMap.set(key, emptyWeek(key));
+    }
   }
 
   return [...weekMap.values()]

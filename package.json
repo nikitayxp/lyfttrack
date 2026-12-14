@@ -26,8 +26,8 @@
   },
   "devDependencies": {
     "@cloudflare/oxlint-config": "0.2.0",
-    "@electric-sql/pglite": "0.5.16",
-    "oxlint": "1.96.0",
+    "@electric-sql/pglite": "0.6.3",
+    "oxlint": "1.97.0",
     "react": "19.3.0",
     "react-test-renderer": "19.3.0",
     "tsrs": "7.1.0-beta.tsrs9"

@@ -9,7 +9,8 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 async function setup(t, resolveHistory = async () => [], resolveComments = async () => [], resolveRecords = async () => new Map(),
   resolveProfile = async id => ({ id, username: 'Owner' }),
   resolveSession = async id => ({ id, email: 'test@example.test' }),
-  publishComment = async (workoutId, content) => ({ id: 'saved-comment', workout_id: workoutId, user_id: 'owner', content, created_at: '2026-10-19T12:00:00Z' })) {
+  publishComment = async (workoutId, content) => ({ id: 'saved-comment', workout_id: workoutId, user_id: 'owner', content, created_at: '2026-10-19T12:00:00Z' }),
+  resolveWeights = async () => [], resolveTrophies = async () => []) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   let profileCalls = 0;
   let account = 'owner';
@@ -41,8 +42,8 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
       getSessionUserOrThrow: () => resolveSession(account),
     },
     '@/services/profileService': { getProfile: async () => { profileCalls++; return resolveProfile(account); } },
-    '@/services/measurementService': { getWeightHistory: async () => [] },
-    '@/services/statsService': { getAllTimePRs: async () => [] },
+    '@/services/measurementService': { getWeightHistory: resolveWeights },
+    '@/services/statsService': { getAllTimePRs: resolveTrophies },
     '@/services/serviceErrors': { getErrorMessage: error => error.message },
     '@/services/workoutService': {
       getUserWorkouts: async (id, page, limit, filter) => { histories.push({ ...filter }); return resolveHistory(filter, page, id); },
@@ -57,7 +58,7 @@ async function setup(t, resolveHistory = async () => [], resolveComments = async
     '@/components/feed/FeedCommentsModal': { FeedCommentsModal: props => React.createElement('Comments', props) },
     '@/components/feed/WorkoutFeedCard': { WorkoutFeedCard: props => React.createElement('WorkoutCard', props) },
     '@/components/common/EmptyState': { EmptyState: props => React.createElement('EmptyState', props) },
-    '@/components/profile/TrophyRoom': { TrophyRoom: () => null, TrophyRoomPreview: () => null },
+    '@/components/profile/TrophyRoom': { TrophyRoom: () => null, TrophyRoomPreview: props => React.createElement('Records', props) },
     '@/components/profile/BodyWeightChart': { BodyWeightChart: () => null },
     '@/components/history/HistoryJumpBar': { HistoryJumpBar: props => React.createElement('HistoryFilter', props) },
     '@/utils/showAlert': { showAlert() {} },
@@ -498,4 +499,63 @@ test('a failed history continuation retries the same page and clears its error o
   assert.deepEqual(pages, [0, 1, 1]);
   assert.equal(app.tree.root.findAllByType('WorkoutCard').length, 21);
   assert.equal(app.tree.root.findAllByType('Text').some(node => node.props.children === 'Next page unavailable'), false);
+});
+
+function setupProgress(t, weights, records) {
+  return setup(t, undefined, undefined, undefined, undefined, undefined, undefined, weights, records);
+}
+
+test('the first measurement is distinct from an empty history', async t => {
+  const app = await setupProgress(t, async () => []);
+  const labels = app.tree.root.findAllByType('Text').map(node => node.props.children);
+  assert.ok(labels.includes('profile.firstWeight'));
+  assert.ok(!labels.includes('profile.trendNeedAnotherEntry'));
+});
+
+test('retrying records keeps the measurement and does not reload it', async t => {
+  let reads = 0;
+  let attempts = 0;
+  const app = await setupProgress(t, async () => {
+    reads++;
+    return [{ id: 'm', weight: 75, recorded_at: '2026-12-01T10:00:00Z' }];
+  }, async () => {
+    if (++attempts === 1) throw new Error('private service detail');
+    return [];
+  });
+  const records = () => app.tree.root.findByType('Records').props;
+  assert.equal(records().error, 'profile.recordsUnavailable');
+  assert.ok(app.tree.root.findAllByType('Text').some(node => node.props.children === '75 kg'));
+  assert.ok(app.tree.root.findAllByType('Text').some(node => node.props.children === 'profile.trendNeedAnotherEntry'));
+  await act(async () => records().onRetry());
+  assert.equal(records().error, null);
+  assert.equal(attempts, 2);
+  assert.equal(reads, 1);
+});
+
+test('a failed weight request can recover without fetching trophies again', async t => {
+  let attempts = 0;
+  let reads = 0;
+  const app = await setupProgress(t, async () => {
+    if (++attempts === 1) throw new Error('private service detail');
+    return [];
+  }, async () => { reads++; return [{ exerciseId: 'press' }]; });
+  const records = () => app.tree.root.findByType('Records').props;
+  assert.equal(records().records.length, 1);
+  assert.equal(records().error, null);
+  const retry = app.tree.root.findByProps({ accessibilityLabel: 'profile.retryWeight' });
+  await act(async () => retry.props.onPress());
+  assert.equal(attempts, 2);
+  assert.equal(reads, 1);
+  assert.ok(app.tree.root.findAllByType('Text').some(node => node.props.children === 'profile.firstWeight'));
+});
+
+test('weight and the next entry keep the same hundredths in Portuguese', async t => {
+  const app = await setupProgress(t, async () => [
+    { id: 'm2', weight: 75.35, recorded_at: '2026-12-02T10:00:00Z' },
+    { id: 'm1', weight: 75, recorded_at: '2026-12-01T10:00:00Z' },
+  ]);
+  assert.ok(app.tree.root.findAllByType('Text').some(node => node.props.children === '75,35 kg'));
+  const button = app.tree.root.findAllByType('Button').find(node => node.props.accessibilityLabel === 'profile.logWeightTitle');
+  await act(async () => button.props.onPress());
+  assert.equal(app.tree.root.findByType('Input').props.value, '75,35');
 });

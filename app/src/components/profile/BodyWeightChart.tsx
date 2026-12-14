@@ -71,7 +71,7 @@ export function BodyWeightChart({ entries, language }: BodyWeightChartProps) {
     <View style={styles.wrap} onLayout={(event) => setContainerWidth(event.nativeEvent.layout.width)}>
       <View style={styles.readout}>
         <Text style={styles.pointerDate}>{formatExerciseHistoryDate(selectedPoint.recordedAt, language)}</Text>
-        <Text style={styles.pointerValue}>{`${formatAxisKg(String(selectedPoint.value))} kg`}</Text>
+        <Text style={styles.pointerValue}>{`${selectedPoint.value.toLocaleString(language, { maximumFractionDigits: 2 })} kg`}</Text>
       </View>
       {containerWidth > 0 ? <LineChart
         data={lineData}

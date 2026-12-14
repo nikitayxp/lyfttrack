@@ -790,6 +790,10 @@ export const resources = {
         unitMin: 'min',
         unitKg: 'kg',
         unitReps: 'reps',
+        dashboardError: 'Could not load weekly totals.',
+        musclesError: 'Could not load sets by muscle group.',
+        retryDashboard: 'Retry weekly totals',
+        retryMuscles: 'Retry sets by muscle group',
       },
       publicProfile: {
         title: 'PROFILE',
@@ -1705,6 +1709,10 @@ export const resources = {
         unitMin: 'min',
         unitKg: 'kg',
         unitReps: 'reps',
+        dashboardError: 'Não foi possível carregar os totais semanais.',
+        musclesError: 'Não foi possível carregar as séries por músculo.',
+        retryDashboard: 'Tentar novamente os totais semanais',
+        retryMuscles: 'Tentar novamente as séries por músculo',
       },
       publicProfile: {
         title: 'PERFIL',

@@ -11,6 +11,7 @@ import {
 } from '@/services/statsService';
 import { Colors } from '@/constants/Colors';
 import { ACTIVE_OPACITY, Radius } from '@/constants/Styles';
+import { AppButton } from '@/components/ui/AppButton';
 import { BackButton } from '@/components/common/BackButton';
 import { getBarChartLayout } from '@/utils/barChartLayout';
 import { useBottomNavigationInset } from '@/hooks/useBottomNavigationInset';
@@ -56,6 +57,25 @@ function SkeletonPanel({ lines = 3, minHeight = 190 }: SkeletonPanelProps) {
           style={[styles.skeletonLine, i === 0 ? styles.skeletonLineWide : styles.skeletonLineNarrow, { opacity }]}
         />
       ))}
+    </View>
+  );
+}
+
+function ChartError({ chart, onRetry }: { chart: 'dashboard' | 'muscles'; onRetry: () => void }) {
+  const { t } = useTranslation();
+  const isDashboard = chart === 'dashboard';
+
+  return (
+    <View style={styles.chartStatusWrap}>
+      <Text accessibilityRole="alert" style={styles.errorText}>
+        {isDashboard ? t('stats.dashboardError') : t('stats.musclesError')}
+      </Text>
+      <AppButton
+        label={t('common.retry')}
+        accessibilityLabel={isDashboard ? t('stats.retryDashboard') : t('stats.retryMuscles')}
+        onPress={onRetry}
+        style={styles.retryButton}
+      />
     </View>
   );
 }
@@ -239,10 +259,8 @@ export default function StatsScreen() {
 
         {isLoadingDashboard ? (
           <SkeletonPanel lines={4} minHeight={210} />
-        ) : dashboardError ? (
-          <View style={styles.chartStatusWrap}>
-            <Text style={styles.errorText}>{dashboardError}</Text>
-          </View>
+        ) : dashboardError !== null ? (
+          <ChartError chart="dashboard" onRetry={() => { void loadDashboard(); }} />
         ) : dashboardBarData.length === 0 ? (
           <View style={styles.chartStatusWrap}>
             <Text style={styles.placeholderText}>{t('stats.noDashboardData')}</Text>
@@ -303,10 +321,8 @@ export default function StatsScreen() {
 
         {isLoadingVolume ? (
           <SkeletonPanel lines={4} minHeight={190} />
-        ) : volumeError ? (
-          <View style={styles.chartStatusWrap}>
-            <Text style={styles.errorText}>{volumeError}</Text>
-          </View>
+        ) : volumeError !== null ? (
+          <ChartError chart="muscles" onRetry={() => { void loadVolume(); }} />
         ) : volumeBarData.length === 0 ? (
           <View style={styles.chartStatusWrap}>
             <Text style={styles.placeholderText}>{t('stats.noWeeklySets')}</Text>
@@ -520,6 +536,10 @@ const styles = StyleSheet.create({
     color: palette.textMuted,
     fontSize: 13,
     textAlign: 'center',
+  },
+  retryButton: {
+    marginTop: 14,
+    minHeight: 44,
   },
   errorText: {
     color: '#FCA5A5',

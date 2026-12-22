@@ -15,7 +15,7 @@ const exercise = id => ({
 });
 
 async function setup(t, options = {}) {
-  const values = new Map(options.initialValues);
+  const values = options.values ?? new Map(options.initialValues);
   let appStateListener;
   let context;
   let elapsedSeconds;
@@ -455,27 +455,89 @@ test('a legacy version-two draft restores omitted names and side without changin
 test('pagehide writes the web mirror before the asynchronous copy completes', async t => {
   const write = deferred();
   const mirror = new Map();
+  const { app, leave } = await openWorkoutTab(t, mirror, { beforeWrite: () => write.promise });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  leave();
+  assert.equal(JSON.parse(mirror.get('lyfttrack:workout_draft_sync:A')).exercises[0].exerciseId, 'A');
+  assert.equal(app.values.has('lyfttrack:workout_draft:A'), false);
+  let clearing;
+  await app.run(c => { clearing = c.clearDraft(); });
+  leave();
+  assert.equal(mirror.size, 0);
+  await act(async () => { write.resolve(); await clearing; });
+  assert.equal(await app.storage.loadWorkoutDraft('A'), null);
+});
+
+test('a failed draft write can retry on background without a new edit', async t => {
+  let attempts = 0;
+  const app = await setup(t, {
+    beforeWrite: () => {
+      if (++attempts === 1) throw new Error('Storage unavailable');
+    },
+  });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await app.background();
+  assert.equal(await app.storage.loadWorkoutDraft('A'), null);
+  await app.background();
+  assert.equal((await app.storage.loadWorkoutDraft('A'))?.exercises[0].notes, 'notes-A');
+});
+
+test('a background event during a failed write retries only the pending edit', async t => {
+  const write = deferred();
+  let attempts = 0;
+  const app = await setup(t, { beforeWrite: () => ++attempts === 1 ? write.promise : undefined });
+  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await app.background();
+  await app.background();
+  await app.run(() => { write.reject(new Error('Storage unavailable')); });
+  assert.equal((await app.storage.loadWorkoutDraft('A'))?.exercises[0].notes, 'notes-A');
+  assert.equal(attempts, 2);
+});
+
+async function openWorkoutTab(t, values, options = {}) {
   const listeners = new Map();
   const target = {
     addEventListener: (event, listener) => listeners.set(event, listener),
     removeEventListener: event => listeners.delete(event),
   };
   const localStorage = {
-    getItem: key => mirror.get(key) ?? null,
-    setItem: (key, value) => mirror.set(key, value),
-    removeItem: key => mirror.delete(key),
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key),
   };
-  const app = await setup(t, { platform: 'web', beforeWrite: () => write.promise, window: { ...target, localStorage }, document: target });
-  await app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
-  listeners.get('pagehide')();
-  assert.equal(JSON.parse(mirror.get('lyfttrack:workout_draft_sync:A')).exercises[0].exerciseId, 'A');
-  assert.equal(app.values.has('lyfttrack:workout_draft:A'), false);
-  let clearing;
-  await app.run(c => { clearing = c.clearDraft(); });
-  listeners.get('pagehide')();
-  assert.equal(mirror.size, 0);
-  await act(async () => { write.resolve(); await clearing; });
-  assert.equal(await app.storage.loadWorkoutDraft('A'), null);
+  const app = await setup(t, { ...options, platform: 'web', values, window: { ...target, localStorage }, document: target });
+  return { app, leave: () => listeners.get('pagehide')() };
+}
+
+test('leaving an idle tab preserves later edits made in another tab', async t => {
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const second = await openWorkoutTab(t, values);
+  assert.equal(second.app.current.didRestoreDraft, true);
+  await second.app.run(c => c.updateExerciseNotes('block-A', 'new note'));
+  second.leave();
+  await second.app.storage.loadWorkoutDraft('A');
+  first.leave();
+  assert.equal((await first.app.storage.loadWorkoutDraft('A')).exercises[0].notes, 'new note');
+});
+
+test('restoring an idle tab cannot recreate a draft cleared in another tab', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const second = await openWorkoutTab(t, values);
+  assert.equal(second.app.current.didRestoreDraft, true);
+  await first.app.run(c => c.clearDraft());
+  t.mock.timers.tick(1000);
+  assert.equal(await second.app.storage.loadWorkoutDraft('A'), null);
+  await second.app.background();
+  second.leave();
+  await second.app.changeUser(null);
+  assert.equal(await second.app.storage.loadWorkoutDraft('A'), null);
 });
 
 test('a malformed newer draft falls back to a valid older web mirror', async t => {

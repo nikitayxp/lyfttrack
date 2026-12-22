@@ -1,6 +1,7 @@
 import { goBack } from '@/utils/navigation';
 import { getErrorMessage } from '@/services/serviceErrors';
 import type { WorkoutSetType } from '@/services/workoutSession.types';
+import { WorkoutDetailSets } from '@/components/workout/WorkoutDetailSets';
 import { getSessionUserOrThrow } from '@/services/authUserService';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
@@ -470,48 +471,20 @@ export default function WorkoutDetailsScreen() {
                   </View>
                 </TouchableOpacity>
 
-                <View style={[styles.tableRow, styles.tableHeaderRow]}>
-                  <Text style={[styles.headerCell, styles.cellSet]}>{t('workoutDetails.tableSet')}</Text>
-                  <Text style={[styles.headerCell, styles.cellKg]}>kg</Text>
-                  <Text style={[styles.headerCell, styles.cellReps]}>{t('workoutDetails.tableReps')}</Text>
-                  <Text style={[styles.headerCell, styles.cellRir]}>{t('workoutDetails.tableRir')}</Text>
-                  <Text style={[styles.headerCell, styles.cellType]}>{t('workoutDetails.tableType')}</Text>
-                </View>
-
-                {exercise.sets.map((setItem) => {
-                  const isRecord = recordSetIds.has(setItem.id);
-
-                  return (
-                    <View key={setItem.id} style={[styles.tableRow, isRecord && styles.recordRow]}>
-                      {/* Hevy puts the trophy where the set number is. Marking
-                          the row itself is the only place the answer to "which
-                          record did I beat" can actually live. */}
-                      <View style={[styles.cellSet, styles.setNumberCell]}>
-                        {isRecord ? (
-                          <Ionicons name="trophy" size={12} color={palette.warningText} />
-                        ) : null}
-                        <Text
-                          style={[styles.valueCell, styles.setNumberText, isRecord && styles.valueCellRecord]}
-                          accessibilityLabel={
-                            isRecord
-                              ? t('workoutDetails.recordSetAccessibility', { set: setItem.set_number ?? 0 })
-                              : undefined
-                          }
-                        >
-                          {setItem.set_number ?? '—'}
-                        </Text>
-                      </View>
-                      <Text style={[styles.valueCell, styles.cellKg, isRecord && styles.valueCellRecord]}>
-                        {formatNumericValue(setItem.weight, 'decimal')}
-                      </Text>
-                      <Text style={[styles.valueCell, styles.cellReps, isRecord && styles.valueCellRecord]}>
-                        {formatNumericValue(setItem.reps, 'integer')}
-                      </Text>
-                      <Text style={[styles.valueCell, styles.cellRir]}>{formatRirValue(setItem.rir, setItem.set_type)}</Text>
-                      <Text style={[styles.valueCell, styles.cellType]}>{formatSetType(setItem.set_type, t)}</Text>
-                    </View>
-                  );
-                })}
+                <WorkoutDetailSets
+                  isOwnWorkout={isOwnWorkout}
+                  notes={exercise.notes}
+                  rows={exercise.sets.map((set) => ({
+                    id: set.id,
+                    number: set.set_number,
+                    side: set.side,
+                    weight: formatNumericValue(set.weight, 'decimal'),
+                    reps: formatNumericValue(set.reps, 'integer'),
+                    rir: formatRirValue(set.rir, set.set_type),
+                    type: formatSetType(set.set_type, t),
+                    isRecord: recordSetIds.has(set.id),
+                  }))}
+                />
               </View>
               );
             })
@@ -779,68 +752,6 @@ const styles = StyleSheet.create({
     color: palette.labelMuted,
     fontSize: 12,
     fontWeight: '600',
-  },
-  tableHeaderRow: {
-    borderRadius: 11,
-    backgroundColor: palette.surfaceAlt,
-    borderWidth: 1,
-    borderColor: palette.inputStroke,
-    marginBottom: 4,
-  },
-  tableRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 4,
-    paddingVertical: 8,
-    borderBottomWidth: 1,
-    borderBottomColor: palette.inputFill,
-  },
-  headerCell: {
-    color: palette.labelMuted,
-    fontSize: 11,
-    fontWeight: '700',
-    textAlign: 'center',
-    textTransform: 'uppercase',
-    letterSpacing: 0.25,
-  },
-  valueCell: {
-    color: palette.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-    textAlign: 'center',
-    fontVariant: ['tabular-nums'],
-  },
-  cellSet: {
-    flex: 0.7,
-    minWidth: 36,
-  },
-  setNumberCell: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    columnGap: 4,
-  },
-  setNumberText: {
-    flex: 0,
-  },
-  recordRow: {
-    backgroundColor: 'rgba(251, 191, 36, 0.10)',
-    borderRadius: Radius.sm,
-  },
-  valueCellRecord: {
-    color: palette.warningText,
-  },
-  cellKg: {
-    flex: 1,
-  },
-  cellReps: {
-    flex: 1,
-  },
-  cellRir: {
-    flex: 0.85,
-  },
-  cellType: {
-    flex: 1.45,
   },
   noticeBackdrop: {
     flex: 1,

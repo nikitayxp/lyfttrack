@@ -172,7 +172,7 @@ export default function ActiveWorkout() {
   const [finishPreview, setFinishPreview] = useState<ReturnType<typeof prepareWorkoutFinish> | null>(null);
   const [finishError, setFinishError] = useState<string | null>(null);
   const finishSubmittingRef = useRef(false);
-  const finishDisabled = isSubmitting || !finishPreview?.setCount;
+  const finishDisabled = isSubmitting || !finishPreview?.setCount || !!finishPreview.inputConflict;
   const [hasManualWorkoutTitle, setHasManualWorkoutTitle] = useState(false);
   // Kept in the workout context so it survives a refresh through the draft.
   const workoutTitleInput = workoutName ?? t('workout.defaultActiveWorkoutName');
@@ -337,7 +337,7 @@ export default function ActiveWorkout() {
   }
 
   async function handleFinishWorkout() {
-    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0) {
+    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0 || finishPreview.inputConflict) {
       return;
     }
 
@@ -968,7 +968,16 @@ export default function ActiveWorkout() {
           {finishPreview && (
             <View style={styles.finishPreview}>
               <Text style={styles.modalOptionLabel}>{t('workout.finishPreviewTitle')}</Text>
-              {finishPreview.setCount === 0 ? (
+              {finishPreview.inputConflict ? (
+                <Text accessibilityRole="alert" style={styles.finishPreviewError}>
+                  {t('workout.reviewSetInput', {
+                    name: getLocalizedExerciseName(finishPreview.inputConflict.exercise, language),
+                    number: finishPreview.inputConflict.setNumber,
+                    field: t(`accessibility.${finishPreview.inputConflict.field}Input`),
+                    limit: finishPreview.inputConflict.limit,
+                  })}
+                </Text>
+              ) : finishPreview.setCount === 0 ? (
                 <Text style={styles.finishPreviewText}>{t('workout.noCompletedSetsDescription')}</Text>
               ) : (
                 <>

@@ -39,3 +39,26 @@ test('the finish preview counts exactly the sets that will be saved', () => {
   assert.equal(sets[0].completed, false);
   assert.equal(prepareWorkoutFinish([]).setCount, 0);
 });
+
+test('the preview flags a filled field that would be saved with a different value', () => {
+  const { prepareWorkoutFinish } = load('app/src/utils/workoutFinishPreview.ts');
+  const exercise = { id: 'bench', name: 'Bench Press' };
+  const valid = { set_number: 1, weightInput: '30,25', weight: 30.25, repsInput: '8', reps: 8, rirInput: '', rir: null, completed: true };
+  for (const [field, input, value, limit] of [
+    ['weight', '1050', 1000, 1000],
+    ['weight', '1001', 1001, 1000],
+    ['weight', '.', null, 1000],
+    ['reps', '1001', 1000, 1000],
+    ['rir', '11', 10, 10],
+  ]) {
+    const set = { ...valid, set_number: 2, [field + 'Input']: input, [field]: value };
+    const preview = prepareWorkoutFinish([{ exercise, sets: [valid, set] }]);
+    assert.equal(preview.inputConflict?.exercise.id, exercise.id);
+    assert.equal(preview.inputConflict.setNumber, 2);
+    assert.equal(preview.inputConflict.field, field);
+    assert.equal(preview.inputConflict.limit, limit);
+    assert.equal(set[field + 'Input'], input);
+  }
+  const limits = { ...valid, set_number: 2, weightInput: '1000', weight: 1000, repsInput: '1000', reps: 1000, rirInput: '10', rir: 10 };
+  assert.equal(prepareWorkoutFinish([{ exercise, sets: [valid, limits] }]).inputConflict, null);
+});

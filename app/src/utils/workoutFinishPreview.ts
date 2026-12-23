@@ -2,6 +2,7 @@ import type { ActiveExercise } from '@/hooks/useActiveWorkoutState';
 import { calculateSetVolume, normalizeWorkoutSetNumbers, toCompletedSetDrafts } from '@/services/workoutSetPreparation';
 import type { WorkoutSetProgressDraft } from '@/services/workoutSession.types';
 import { normalizeSetType } from '@/services/workoutSession.types';
+import { INPUT_LIMITS } from '@/utils/inputValidation';
 import { dedupeExerciseNames } from '@/utils/exerciseLocalization';
 import type { ExerciseNameSource } from '@/utils/exerciseLocalization';
 
@@ -38,6 +39,24 @@ function getCompletedExerciseNames(exercises: ActiveExercise[]): SummaryExercise
   return dedupeExerciseNames(names);
 }
 
+function findInputConflict(exercises: ActiveExercise[]) {
+  for (const { exercise, sets } of exercises) {
+    for (const set of sets) {
+      if (!set.completed) {
+        continue;
+      }
+      const saved = normalizeWorkoutSetNumbers({ ...set, setNumber: set.set_number });
+      for (const field of ['weight', 'reps', 'rir'] as const) {
+        const input = set[`${field}Input`]?.trim();
+        if (input && Number(input.replace(',', '.')) !== saved[field]) {
+          return { exercise, setNumber: set.set_number, field, limit: INPUT_LIMITS[`${field}Max`] };
+        }
+      }
+    }
+  }
+  return null;
+}
+
 function buildExerciseNotesMap(exercises: ActiveExercise[]) {
   const result: Record<string, string | null> = {};
   for (const exercise of exercises) {
@@ -63,6 +82,7 @@ export function prepareWorkoutFinish(exercises: ActiveExercise[]) {
 
   const completedSets = toCompletedSetDrafts(setDrafts);
   return {
+    inputConflict: findInputConflict(snapshot),
     setDrafts,
     setCount: completedSets.length,
     totalVolume: calculateSetVolume(completedSets),

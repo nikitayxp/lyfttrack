@@ -41,6 +41,7 @@ export type WorkoutSetProgressDraft = WorkoutSetDraft & {
 };
 
 export type CreateWorkoutWithSetsInput = {
+  expectedUserId: string | null;
   name: string;
   notes?: string | null;
   templateId?: string | null;
@@ -61,6 +62,7 @@ export type CreateWorkoutWithSetsResult = {
 };
 
 export type FinishWorkoutInput = {
+  expectedUserId: string | null;
   name: string;
   notes?: string | null;
   templateId?: string | null;

@@ -125,6 +125,7 @@ export default function ActiveWorkout() {
   }, [searchParams.copyFromWorkoutId]);
 
   const {
+    currentUserId,
     getWorkoutSaveTimes,
     safeDeactivateKeepAwake,
     activeTemplateId,
@@ -352,6 +353,7 @@ export default function ActiveWorkout() {
 
     try {
       const result = await completeWorkout({
+        expectedUserId: currentUserId,
         name: normalizedWorkoutName,
         notes: null,
         templateId: activeTemplateId,

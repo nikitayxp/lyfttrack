@@ -24,6 +24,12 @@ type WorkoutDraftOptions = SessionSnapshot & {
 
 type DraftSnapshot = Omit<WorkoutDraft, 'savedAt'>;
 
+type PendingWrite = {
+  draft: DraftSnapshot;
+  timer: ReturnType<typeof setTimeout>;
+  state: 'waiting' | 'writing' | 'retry';
+};
+
 type RecoveryStatus = 'pending' | 'ready' | 'restored';
 
 function buildDraftId(userId: string, sessionStartedAtMs: number) {
@@ -34,43 +40,48 @@ export function useWorkoutDraft({
   userId, clock, workoutName, templateId, exercises, exercisesRef, onRestore,
 }: WorkoutDraftOptions) {
   const [recovery, setRecovery] = useState<RecoveryStatus>(userId ? 'pending' : 'ready');
-  const pendingWrite = useRef<{ timer: ReturnType<typeof setTimeout>; draft: DraftSnapshot } | null>(null);
+  const pendingWrite = useRef<PendingWrite | null>(null);
+  const restoredExercises = useRef<ActiveExercise[] | null>(null);
   const completedDraftId = useRef<string | null>(null);
   const recoveryCancelled = useRef(false);
   const restore = useRef(onRestore);
 
-  const getDraft = useCallback((): DraftSnapshot | null => {
-    if (!userId || !clock) {
-      return null;
-    }
-    const draftId = buildDraftId(userId, clock.sessionStartedAtMs);
-    if (completedDraftId.current === draftId) {
-      return null;
-    }
-    return {
-      schemaVersion: SCHEMA_VERSION,
-      draftId,
-      userId,
-      workoutName: workoutName ?? undefined,
-      ...serializeWorkoutClock(clock),
-      templateId,
-      exercises: exercisesRef.current.map(exerciseToDraft),
-    };
-  }, [clock, exercisesRef, templateId, userId, workoutName]);
-
-  const latestDraft = useRef(getDraft);
   useLayoutEffect(() => {
-    latestDraft.current = getDraft;
     restore.current = onRestore;
-  }, [getDraft, onRestore]);
+  }, [onRestore]);
 
-  const takePendingWrite = useCallback(() => {
-    const pending = pendingWrite.current;
-    if (pending) {
-      clearTimeout(pending.timer);
+  const cancelPendingWrite = useCallback(() => {
+    if (pendingWrite.current) {
+      clearTimeout(pendingWrite.current.timer);
       pendingWrite.current = null;
     }
-    return pending?.draft;
+  }, []);
+
+  const flush = useCallback(function flushPending() {
+    const pending = pendingWrite.current;
+    if (!pending) {
+      return;
+    }
+    if (pending.state !== 'waiting') {
+      pending.state = 'retry';
+      return;
+    }
+    clearTimeout(pending.timer);
+    pending.state = 'writing';
+    void saveWorkoutDraftNow(pending.draft).then(saved => {
+      if (pendingWrite.current !== pending) {
+        return;
+      }
+      if (saved) {
+        pendingWrite.current = null;
+        return;
+      }
+      const retry = pending.state === 'retry';
+      pending.state = 'waiting';
+      if (retry) {
+        flushPending();
+      }
+    });
   }, []);
 
   useEffect(() => {
@@ -83,7 +94,8 @@ export function useWorkoutDraft({
         return;
       }
       if (draft?.exercises.length && exercisesRef.current.length === 0) {
-        restore.current(draft, draft.exercises.map(draftToActiveExercise));
+        restoredExercises.current = draft.exercises.map(draftToActiveExercise);
+        restore.current(draft, restoredExercises.current);
         setRecovery('restored');
       } else {
         setRecovery('ready');
@@ -99,19 +111,12 @@ export function useWorkoutDraft({
   }, [exercisesRef, userId]);
 
   useEffect(() => {
-    const persistLatest = (requireExercises: boolean) => {
-      const draft = latestDraft.current();
-      if (draft && (!requireExercises || draft.exercises.length > 0)) {
-        takePendingWrite();
-        void saveWorkoutDraftNow(draft);
-      }
-    };
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'inactive' || state === 'background') {
-        persistLatest(false);
+        flush();
       }
     });
-    const flush = () => persistLatest(true);
+
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         flush();
@@ -130,24 +135,32 @@ export function useWorkoutDraft({
         window.removeEventListener('pagehide', flush);
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
-      const pending = takePendingWrite();
-      if (pending) {
-        void saveWorkoutDraftNow(pending);
-      }
+      flush();
     };
-  }, [takePendingWrite]);
+  }, [flush]);
 
-  useEffect(() => {
-    const draft = getDraft();
-    if (draft) {
-      takePendingWrite();
-      const timer = setTimeout(() => {
-        pendingWrite.current = null;
-        void saveWorkoutDraftNow(draft);
-      }, WRITE_DEBOUNCE_MS);
-      pendingWrite.current = { timer, draft };
+  useLayoutEffect(() => {
+    if (!userId || !clock) {
+      return;
     }
-  }, [exercises, getDraft, takePendingWrite]);
+    const restored = restoredExercises.current;
+    restoredExercises.current = null;
+    const draftId = buildDraftId(userId, clock.sessionStartedAtMs);
+    if (restored === exercises || completedDraftId.current === draftId) {
+      return;
+    }
+    cancelPendingWrite();
+    const draft = {
+      schemaVersion: SCHEMA_VERSION,
+      draftId,
+      userId,
+      workoutName: workoutName ?? undefined,
+      ...serializeWorkoutClock(clock),
+      templateId,
+      exercises: exercises.map(exerciseToDraft),
+    };
+    pendingWrite.current = { draft, state: 'waiting', timer: setTimeout(flush, WRITE_DEBOUNCE_MS) };
+  }, [cancelPendingWrite, clock, exercises, flush, templateId, userId, workoutName]);
 
   const clearDraft = useCallback(async () => {
     if (!userId) {
@@ -158,9 +171,9 @@ export function useWorkoutDraft({
     if (clock) {
       completedDraftId.current = buildDraftId(userId, clock.sessionStartedAtMs);
     }
-    takePendingWrite();
+    cancelPendingWrite();
     await clearWorkoutDraft(userId);
-  }, [clock, takePendingWrite, userId]);
+  }, [clock, cancelPendingWrite, userId]);
 
   const resetDraftRecovery = useCallback(() => {
     setRecovery(current => current === 'restored' ? 'ready' : current);

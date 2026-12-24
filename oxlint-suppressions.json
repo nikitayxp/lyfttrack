@@ -90,16 +90,16 @@
   },
   "app/app/(auth)/sign-in.tsx": {
     "typescript/no-explicit-any": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-argument": {
-      "count": 4
+      "count": 3
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 3
     }
   },
   "app/app/(auth)/sign-up.tsx": {
@@ -110,22 +110,22 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 7
+      "count": 6
     },
     "typescript/no-misused-promises": {
       "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "typescript/no-unsafe-argument": {
-      "count": 6
+      "count": 5
     },
     "typescript/no-unsafe-assignment": {
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 7
+      "count": 6
     },
     "unicorn/prefer-string-replace-all": {
       "count": 1

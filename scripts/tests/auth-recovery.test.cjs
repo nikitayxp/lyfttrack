@@ -14,6 +14,8 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
   const updates = [];
   const alerts = [];
   const routeUpdates = [];
+  const history = [route];
+  let onFocus;
   let session = null;
   let switchOnSessionRead = false;
   const href = returnUrl ?? `https://app.example.test/${route}?${new URLSearchParams(params)}`;
@@ -23,7 +25,18 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
   const load = createSourceLoader({
     'react-native': { View: 'View', Text: 'Text', TextInput: 'Input', TouchableOpacity: 'Button', KeyboardAvoidingView: 'View', ScrollView: 'View', ActivityIndicator: 'Spinner', Platform: { OS: 'web', select: options => options.web ?? options.default }, StyleSheet: { create: value => value } },
     '@expo/vector-icons': { AntDesign: 'Icon', Ionicons: 'Icon' },
-    'expo-router': { useLocalSearchParams: () => ({ ...params }), router: { setParams: value => routeUpdates.push(value) } },
+    'expo-router': {
+      useLocalSearchParams: () => ({ ...params }),
+      useFocusEffect: callback => { onFocus = callback; },
+      useNavigation: () => ({
+        getState: () => ({ index: history.length - 1, routes: history.map(name => ({ name })) }),
+      }),
+      router: {
+        setParams: value => routeUpdates.push(value),
+        push: path => history.push(path.split('/').at(-1)),
+        back: () => history.pop(),
+      },
+    },
     'react-i18next': { useTranslation: () => ({ t: translate }) },
     '@/components/auth/AuthAmbientGlow': { AuthAmbientGlow: ({ children }) => children },
     '@/components/auth/AuthLanguageToggle': { AuthLanguageToggle: () => null },
@@ -53,6 +66,7 @@ async function setup(t, { route = 'reset-password', params = {}, verificationErr
   await act(async () => { tree = create(React.createElement(Screen)); });
   t.after(async () => { await act(async () => tree.unmount()); });
   return { get tree() { return tree; }, translate, verifications, exchanges, updates, alerts, browserWindow, routeUpdates, recoveryRequests, timers,
+    history, focus: () => onFocus?.(),
     async input(key, value) { await act(async () => tree.root.findByProps({ accessibilityLabel: translate(key) }).props.onChangeText(value)); },
     async press(key) { const button = tree.root.findAllByType('Action').find(button => button.props.label === translate(key)); assert.ok(button, 'Missing action: '+key); await act(async () => button.props.onPress()); },
     async pressTwice(key) {
@@ -182,6 +196,26 @@ test('an account change between the session check and password update cannot tar
 });
 
 for (const route of ['sign-in', 'sign-up']) {
+  test(`${route} returns to the previous form only when it is the requested destination`, async t => {
+    const app = await setup(t, { route });
+    const target = route === 'sign-in' ? 'sign-up' : 'sign-in';
+    const label = route === 'sign-in' ? 'auth.signIn.createAccountPrompt' : 'auth.signUp.signInPrompt';
+    const toggle = () => act(async () => {
+      app.focus();
+      const { onPress } = app.tree.root.findByProps({ accessibilityLabel: app.translate(label) }).props;
+      onPress();
+      onPress();
+    });
+    await toggle();
+    assert.deepEqual(app.history, [route, target]);
+    app.history.splice(0, 2, 'reset-password', route);
+    await toggle();
+    assert.deepEqual(app.history, ['reset-password', route, target]);
+    app.history.splice(0, 3, target, route);
+    await toggle();
+    assert.deepEqual(app.history, [target]);
+  });
+
   for (const language of ['pt', 'en']) {
     test(`${route} explains the secure-context requirement in ${language}`, async t => {
       const app = await setup(t, { route, language });

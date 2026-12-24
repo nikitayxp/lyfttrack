@@ -15,7 +15,7 @@ for (const [screen, section] of [['sign-in', 'signIn'], ['sign-up', 'signUp']]) 
     const load = loadSource({
       'react-native': { ...native, Platform: { OS: 'ios', select: values => values.default }, StyleSheet: { create: value => value } },
       '@expo/vector-icons': { AntDesign: 'AntDesign', Ionicons: 'Ionicons' },
-      'expo-router': { router: {} },
+      'expo-router': { router: {}, useNavigation: () => ({}), useFocusEffect: () => {} },
       'react-i18next': { useTranslation: () => ({ t: key => key }) },
       '@/components/auth/AuthAmbientGlow': { AuthAmbientGlow: passthrough },
       '@/components/auth/AuthFeedback': { AuthFeedback: ({ feedback }) => feedback?.message ?? null },

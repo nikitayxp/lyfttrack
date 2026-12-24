@@ -16,6 +16,7 @@ import type { AuthFeedbackValue } from '@/components/auth/AuthFeedback';
 import { AuthFeedback } from '@/components/auth/AuthFeedback';
 import { AuthFormFrame } from '@/components/auth/AuthFormFrame';
 import { AppButton } from '@/components/ui/AppButton';
+import { useAuthFormSwitch } from '@/hooks/useAuthFormSwitch';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 import { getPasswordResetRedirectTo } from '@/services/authRedirects';
 import { signInWithPassword, supabase } from '@/services/supabase';
@@ -24,6 +25,7 @@ const palette = Colors.dark;
 
 export default function SignInScreen() {
   const { t } = useTranslation();
+  const switchForm = useAuthFormSwitch('sign-up');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -189,7 +191,7 @@ export default function SignInScreen() {
 
       <TouchableOpacity
         style={styles.switchAction}
-        onPress={() => router.push('/(auth)/sign-up' as any)}
+        onPress={switchForm}
         disabled={isBusy}
         accessibilityRole="button"
         accessibilityLabel={t('auth.signIn.createAccountPrompt')}

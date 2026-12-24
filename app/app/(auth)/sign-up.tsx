@@ -16,6 +16,7 @@ import { AuthFormFrame } from '@/components/auth/AuthFormFrame';
 import { AuthFeedback, type AuthFeedbackValue } from '@/components/auth/AuthFeedback';
 import { PasswordRequirements } from '@/components/auth/PasswordRequirements';
 import { AppButton } from '@/components/ui/AppButton';
+import { useAuthFormSwitch } from '@/hooks/useAuthFormSwitch';
 import { useGoogleSignIn } from '@/hooks/useGoogleSignIn';
 import { checkUsernameAvailability } from '@/services/profileService';
 import { loadSignUpDraft, saveSignUpDraft } from '@/services/signUpDraft';
@@ -32,6 +33,7 @@ function normalizeDisplayName(value: string): string {
 
 export default function SignUpScreen() {
   const { t } = useTranslation();
+  const switchForm = useAuthFormSwitch('sign-in');
   const [displayName, setDisplayName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
@@ -375,7 +377,7 @@ export default function SignUpScreen() {
 
       <TouchableOpacity
         style={styles.switchAction}
-        onPress={() => router.push('/(auth)/sign-in' as any)}
+        onPress={switchForm}
         disabled={isBusy}
         accessibilityRole="button"
         accessibilityLabel={t('auth.signUp.signInPrompt')}

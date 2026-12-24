@@ -8,6 +8,7 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 async function mountFeed(t, {
   getFeedWorkouts = async () => [{ id: 'w1', user_id: 'owner', prCount: null }],
   getUserWorkoutRecordCounts = async () => new Map(),
+  getCommentPreviews = async () => null,
   toggleLike = async () => ({ liked: true }),
   showAlert = () => {},
 } = {}) {
@@ -40,7 +41,7 @@ async function mountFeed(t, {
     '@/services/workoutService': {
       getFeedWorkoutPage: async (page, size) => {
         const workouts = await getFeedWorkouts(page, size);
-        return { workouts, recordCounts: getUserWorkoutRecordCounts(workouts) };
+        return { workouts, commentPreviews: getCommentPreviews(workouts), recordCounts: getUserWorkoutRecordCounts(workouts) };
       },
     },
     '@/services/import/importEvents': { WORKOUTS_IMPORTED_EVENT: 'import' },
@@ -86,6 +87,38 @@ test('feed cards appear while records are pending', async t => {
   await act(async () => finishRecords(new Map([['w1', 2]])));
   assert.equal(app.cards()[0].prCount, 2);
   assert.equal(app.mounts, 1);
+});
+
+for (const commentsFirst of [true, false]) {
+  test(`previews and records both reach the same card with ${commentsFirst ? 'comments' : 'records'} first`, async t => {
+    const comments = Promise.withResolvers();
+    const records = Promise.withResolvers();
+    const app = await mountFeed(t, {
+      getCommentPreviews: () => comments.promise,
+      getUserWorkoutRecordCounts: () => records.promise,
+    });
+    const preview = { author: 'Ana', content: 'Boa!' };
+    const showComments = () => comments.resolve(new Map([['w1', preview]]));
+    const showRecords = () => records.resolve(new Map([['w1', 3]]));
+    await act(async () => commentsFirst ? showComments() : showRecords());
+    const [first] = app.cards();
+    assert.equal(commentsFirst ? first.latest_comment : first.prCount, commentsFirst ? preview : 3);
+    await act(async () => commentsFirst ? showRecords() : showComments());
+    assert.equal(app.cards()[0].latest_comment, preview);
+    assert.equal(app.cards()[0].prCount, 3);
+    assert.equal(app.mounts, 1);
+  });
+}
+
+test('a late preview cannot overwrite a refreshed workout', async t => {
+  const pending = [];
+  const app = await mountFeed(t, {
+    getCommentPreviews: () => new Promise(resolve => pending.push(resolve)),
+  });
+  await app.refresh();
+  await act(async () => pending[1](new Map([['w1', { content: 'new' }]])));
+  await act(async () => pending[0](new Map([['w1', { content: 'old' }]])));
+  assert.equal(app.cards()[0].latest_comment.content, 'new');
 });
 
 test('an old record response cannot replace counts from a refreshed feed', async t => {

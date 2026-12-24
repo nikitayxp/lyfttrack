@@ -106,7 +106,11 @@ export function WorkoutFeedCard({
   const hiddenExerciseCount = localizedExerciseNames.length - previewExerciseNames.length;
 
   const resolvedLikeCount = likeCount ?? workout.likes_count;
+  const unknownCount = variant === 'feed' && workout.commentsCountUnknown && commentsCount === undefined;
   const resolvedCommentsCount = commentsCount ?? workout.comments_count;
+  const preview = commentsCount === undefined || commentsCount === workout.comments_count
+    ? workout.latest_comment
+    : null;
   const resolvedHasLiked = hasLiked ?? workout.has_liked;
   const resolvedIsLikePending = isLikePending ?? false;
   const interactionsDisabled = disableInteractions || !onToggleLike;
@@ -311,7 +315,7 @@ export function WorkoutFeedCard({
           accessibilityLabel={t('feed.openComments', { defaultValue: 'Open comments' })}
         >
           <Ionicons name="chatbubble-outline" size={17} color={palette.textMuted} />
-          <Text style={styles.interactionText}>{resolvedCommentsCount}</Text>
+          <Text style={styles.interactionText}>{unknownCount ? null : resolvedCommentsCount}</Text>
         </TouchableOpacity>
 
         {/* One menu instead of a lone copy icon: it also gives someone else's
@@ -327,7 +331,7 @@ export function WorkoutFeedCard({
         </TouchableOpacity>
       </View>
 
-      {'latest_comment' in workout && (workout as any).latest_comment ? (
+      {variant === 'feed' && onOpenComments && (unknownCount || resolvedCommentsCount > 0) ? (
         <TouchableOpacity
           style={styles.latestCommentWrap}
           activeOpacity={ACTIVE_OPACITY}
@@ -335,9 +339,11 @@ export function WorkoutFeedCard({
           accessibilityRole="button"
           accessibilityLabel={t('feed.openComments', { defaultValue: 'Open comments' })}
         >
-          <Text style={styles.latestCommentAuthor}>{(workout as any).latest_comment.author}</Text>
+          {preview && (
+            <Text style={styles.latestCommentAuthor} numberOfLines={1}>{preview.author}</Text>
+          )}
           <Text style={styles.latestCommentContent} numberOfLines={1}>
-            {(workout as any).latest_comment.content}
+            {preview?.content ?? t('feed.openComments')}
           </Text>
         </TouchableOpacity>
       ) : null}
@@ -654,6 +660,7 @@ const styles = StyleSheet.create({
     columnGap: 6,
   },
   latestCommentAuthor: {
+    maxWidth: '45%',
     color: palette.textPrimary,
     fontSize: 12,
     fontWeight: '700',

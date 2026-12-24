@@ -23,6 +23,7 @@ export type WorkoutFeedItem = Pick<
   exerciseGroups: WorkoutFeedExerciseGroup[];
   likes_count: number;
   comments_count: number;
+  commentsCountUnknown?: boolean;
   has_liked: boolean;
   latest_comment?: { content: string; author: string } | null;
 };
@@ -218,6 +219,7 @@ export function composeWorkoutCards(
       exerciseGroups: aggregate?.exerciseGroups ?? [],
       likes_count: extractRelationCount(workout.workout_likes),
       comments_count: extractRelationCount(workout.workout_comments),
+      commentsCountUnknown: typeof workout.workout_comments?.[0]?.count !== 'number',
       has_liked: likedWorkoutIds.has(workout.id),
     };
   });

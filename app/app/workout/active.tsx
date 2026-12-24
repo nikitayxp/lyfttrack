@@ -138,6 +138,7 @@ function WorkoutEditor() {
   }, [searchParams.copyFromWorkoutId]);
 
   const {
+    currentUserId,
     getWorkoutSaveTimes,
     safeDeactivateKeepAwake,
     activeTemplateId,
@@ -366,6 +367,7 @@ function WorkoutEditor() {
 
     try {
       const result = await completeWorkout({
+        expectedUserId: currentUserId,
         name: normalizedWorkoutName,
         notes: null,
         templateId: activeTemplateId,

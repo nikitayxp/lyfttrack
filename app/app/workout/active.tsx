@@ -313,6 +313,7 @@ function WorkoutEditor() {
   );
 
   const preload = useWorkoutPreload({
+    activeExercisesRef,
     templateId: routeTemplateId,
     copyFromWorkoutId: routeCopyFromWorkoutId,
     isDraftRecoveryPending,
@@ -566,6 +567,14 @@ function WorkoutEditor() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
+          {preload.blocked && (
+            <View style={styles.statusCard}>
+              <Text accessibilityRole="alert" style={styles.statusSubtitle}>{t('workout.keptCurrentWorkout')}</Text>
+              <TouchableOpacity style={styles.statusRetryButton} accessibilityRole="button" onPress={preload.dismissNotice}>
+                <Text style={styles.statusRetryButtonText}>{t('common.ok')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {preload.isLoading && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <ActivityIndicator size="small" color={palette.accent} />

@@ -24,12 +24,13 @@ async function mount(t, options) {
       createExerciseBlockFromSets: (exercise, sets, options) => ({ exercise, sets, ...options }),
     },
   });
+  const activeExercisesRef = { current: [] };
   const { useWorkoutPreload } = load('app/src/hooks/useWorkoutPreload.ts');
   let result;
   const onLoaded = (...args) => applied.push(args);
   const onTemplateSelected = id => templateIds.push(id);
   function Probe(props) {
-    result = useWorkoutPreload({ ...props, onLoaded, onTemplateSelected });
+    result = useWorkoutPreload({ activeExercisesRef, ...props, onLoaded, onTemplateSelected });
     return null;
   }
   let tree;
@@ -74,6 +75,7 @@ test('waits for draft recovery and keeps the recovered session even when the URL
   assert.equal(probe.calls.length, 0);
   assert.equal(probe.applied.length, 0);
   assert.equal(probe.result.isLoading, false);
+  assert.equal(probe.result.blocked, true);
   await probe.update({ enabled: false, didRestoreDraft: false });
   assert.equal(probe.calls.length, 0);
 });
@@ -88,9 +90,35 @@ test('handles permission failure and retries only a failed template', async t =>
   await act(async () => probe.calls[1].resolve({ name: 'Plan', exercises: [{ exercise: { id: 'bench' }, rest_seconds: 45 }] }));
   assert.equal(probe.applied.length, 1);
   assert.equal(probe.applied[0][0][0].rest, 45);
-  assert.deepEqual(probe.templateIds, ['plan', 'plan']);
+  assert.deepEqual(probe.templateIds, ['plan']);
   await probe.update({ copyFromWorkoutId: 'private' });
   await act(async () => probe.calls[2].reject(new Error('Workout unavailable')));
   assert.equal(probe.result.error, 'Workout unavailable');
   assert.equal(probe.result.canRetry, false);
 });
+
+for (const source of [{ templateId: 'plan' }, { copyFromWorkoutId: 'other' }]) {
+  const name = Object.keys(source)[0];
+  test(name + ' cannot replace a minimized workout or its template', async t => {
+    const activeExercisesRef = { current: [{ notes: 'Pause' }] };
+    const probe = await mount(t, { ...source, activeExercisesRef });
+    assert.equal(probe.calls.length, 0);
+    assert.deepEqual(probe.templateIds, []);
+    assert.equal(probe.result.blocked, true);
+    assert.equal(probe.result.isLoading, false);
+    await act(async () => probe.result.dismissNotice());
+    assert.equal(probe.result.blocked, false);
+    assert.equal(probe.calls.length, 0);
+  });
+
+  test(name + ' ignores a late result if a workout has started', async t => {
+    const activeExercisesRef = { current: [] };
+    const probe = await mount(t, { ...source, activeExercisesRef });
+    activeExercisesRef.current = [{ notes: 'Pause' }];
+    await act(async () => probe.calls[0].resolve({ name: 'Other', exercises: [] }));
+    assert.equal(probe.applied.length, 0);
+    assert.deepEqual(probe.templateIds, []);
+    assert.equal(probe.result.blocked, true);
+    assert.equal(probe.result.isLoading, false);
+  });
+}

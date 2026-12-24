@@ -274,8 +274,31 @@ async function resolveExerciseWorkoutIds(
   return workoutIdsMatchingExerciseSearch(search, userIds);
 }
 
+type CommentPreview = NonNullable<WorkoutFeedItem['latest_comment']>;
+
+async function getFeedCommentPreviews(workouts: RawWorkoutFeedRow[]) {
+  const ids = workouts.flatMap(row => row.workout_comments?.[0]?.count === 0 ? [] : [row.id]);
+  if (!ids.length) {
+    return null;
+  }
+
+  try {
+    const { data, error } = await supabase.rpc('latest_workout_comments', { p_workout_ids: ids });
+    if (error) throw error;
+    const previews = new Map<string, CommentPreview>();
+    for (const comment of (data ?? []) as { workout_id: string; content: string; author: string | null }[]) {
+      previews.set(comment.workout_id, { content: comment.content, author: comment.author ?? 'Atleta' });
+    }
+    return previews;
+  } catch (error) {
+    console.warn('[workout-comments] Unable to load previews', { message: getErrorMessage(error) });
+    return null;
+  }
+}
+
 export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
   workouts: WorkoutFeedItem[];
+  commentPreviews: Promise<Map<string, CommentPreview> | null>;
   recordCounts: Promise<Map<string, number> | null>;
 }> {
   const safePage = Number.isFinite(page) ? Math.max(0, Math.trunc(page)) : 0;
@@ -298,14 +321,13 @@ export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
   }
 
   if (!workouts || workouts.length === 0) {
-    return { workouts: [], recordCounts: Promise.resolve(null) };
+    return { workouts: [], commentPreviews: Promise.resolve(null), recordCounts: Promise.resolve(null) };
   }
 
   const rawWorkouts = workouts as RawWorkoutFeedRow[];
 
   const workoutIds = rawWorkouts.map((w) => w.id);
-  const latestCommentsPromise = Promise.resolve(supabase.rpc('latest_workout_comments', { p_workout_ids: workoutIds }))
-    .catch(error => ({data: null, error: {message: getErrorMessage(error)}}));
+  const commentPreviews = getFeedCommentPreviews(rawWorkouts);
   const recordSummaries = getWorkoutRecordSummaries(workoutIds).catch(error => {
     console.warn('[workout-records] Unable to load record counts', {message: getErrorMessage(error)});
     return null;
@@ -327,27 +349,23 @@ export async function getFeedWorkoutPage(page = 0, limit = 20): Promise<{
   if (ownLikesError) throw new Error(`Unable to load like status: ${ownLikesError.message}`);
   const likedWorkoutIds = new Set((ownLikes ?? []).map(row => row.workout_id));
 
-  const { data: latestCommentsData, error: latestCommentsError } = await latestCommentsPromise;
-  if (latestCommentsError) console.warn('[workout-comments] Unable to load previews', {message: latestCommentsError.message});
-  const latestCommentByWorkout = new Map<string, { content: string; author: string }>();
-  for (const comment of (latestCommentsData ?? []) as {workout_id: string; content: string; author: string | null}[]) {
-    latestCommentByWorkout.set(comment.workout_id, { content: comment.content, author: comment.author ?? 'Atleta' });
-  }
-
-  const cards = composeWorkoutCards(rawWorkouts, allSets, profileByUserId, likedWorkoutIds)
-    .map(card => ({ ...card, latest_comment: latestCommentByWorkout.get(card.id) ?? null }));
+  const cards = composeWorkoutCards(rawWorkouts, allSets, profileByUserId, likedWorkoutIds);
   const recordCounts = recordSummaries.then(summaries => summaries === null ? null : resolvePrCountsByWorkoutId(
     rawWorkouts,
     collectWorkoutCardSamples(cards),
     summaries
   ));
-  return { workouts: cards, recordCounts };
+  return { workouts: cards, commentPreviews, recordCounts };
 }
 
 export async function getFeedWorkouts(page = 0, limit = 20): Promise<WorkoutFeedItem[]> {
-  const { workouts, recordCounts } = await getFeedWorkoutPage(page, limit);
-  const counts = await recordCounts;
-  return counts ? workouts.map(workout => ({ ...workout, prCount: counts.get(workout.id) ?? 0 })) : workouts;
+  const { workouts, recordCounts, commentPreviews } = await getFeedWorkoutPage(page, limit);
+  const [counts, previews] = await Promise.all([recordCounts, commentPreviews]);
+  return workouts.map(workout => ({
+    ...workout,
+    prCount: counts ? counts.get(workout.id) ?? 0 : workout.prCount,
+    latest_comment: previews?.get(workout.id) ?? null,
+  }));
 }
 
 /**

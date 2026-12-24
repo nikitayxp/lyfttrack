@@ -33,13 +33,15 @@ const SCREEN_BG = palette.bgPrimary;
 const CARD_BG = palette.surface;
 const FEED_PAGE_SIZE = 20;
 
+type FeedRow = WorkoutFeedItem & { batch: symbol };
+
 export default function FeedScreen() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
 
   const { confirmAndDelete } = useWorkoutDelete();
 
-  const [workouts, setWorkouts] = useState<WorkoutFeedItem[]>([]);
+  const [workouts, setWorkouts] = useState<FeedRow[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
@@ -88,14 +90,27 @@ export default function FeedScreen() {
     const epoch = feedEpochRef.current;
 
     try {
-      const { workouts: data, recordCounts } = await getFeedWorkoutPage(pageToLoad, FEED_PAGE_SIZE);
+      const { workouts, recordCounts, commentPreviews } = await getFeedWorkoutPage(pageToLoad, FEED_PAGE_SIZE);
+      const batch = Symbol();
+      const data = workouts.map(workout => ({ ...workout, batch }));
       const isCurrentPage = epoch === feedEpochRef.current;
-      const originals = new Map(data.map(item => [item.id, item]));
+      const updateBatch = (update: (item: FeedRow) => FeedRow) => {
+        if (!isCurrentPage || !isMountedRef.current) return;
+        setWorkouts(current => current.map(item => item.batch === batch ? update(item) : item));
+      };
+      void commentPreviews.then(previews => {
+        if (!previews?.size) {
+          return;
+        }
+        updateBatch(item => {
+          const preview = previews.get(item.id);
+          return preview ? { ...item, latest_comment: preview } : item;
+        });
+      });
       void recordCounts.then(counts => {
-        if (!counts || !isCurrentPage || !isMountedRef.current) return;
-        setWorkouts(current => current.map(item => originals.get(item.id) === item
-          ? { ...item, prCount: counts.get(item.id) ?? 0 }
-          : item));
+        if (counts) {
+          updateBatch(item => ({ ...item, prCount: counts.get(item.id) ?? 0 }));
+        }
       }).catch(error => {
         if (epoch === feedEpochRef.current) {
           console.warn('[workout-records] Unable to enrich feed', { message: getErrorMessage(error) });
@@ -120,7 +135,7 @@ export default function FeedScreen() {
       }
 
       setWorkouts((currentState) => {
-        const byWorkoutId = new Map<string, WorkoutFeedItem>();
+        const byWorkoutId = new Map<string, FeedRow>();
 
         for (const workout of currentState) {
           byWorkoutId.set(workout.id, workout);
@@ -297,7 +312,7 @@ export default function FeedScreen() {
               <WorkoutFeedCard
                 workout={item}
                 likeCount={interactionState?.likesCount ?? item.likes_count}
-                commentsCount={commentCountByWorkoutId[item.id] ?? item.comments_count}
+                commentsCount={commentCountByWorkoutId[item.id]}
                 hasLiked={interactionState?.hasLiked ?? item.has_liked}
                 isLikePending={interactionState?.isPending ?? false}
                 onToggleLike={() => void handleToggleLike(item)}

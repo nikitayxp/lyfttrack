@@ -704,7 +704,7 @@
       "count": 1
     },
     "typescript/no-explicit-any": {
-      "count": 4
+      "count": 1
     },
     "typescript/no-unnecessary-type-assertion": {
       "count": 1
@@ -712,11 +712,8 @@
     "typescript/no-unsafe-argument": {
       "count": 1
     },
-    "typescript/no-unsafe-member-access": {
-      "count": 3
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 4
+      "count": 1
     },
     "unicorn/numeric-separators-style": {
       "count": 1
@@ -1283,7 +1280,7 @@
       "count": 6
     },
     "typescript/use-unknown-in-catch-callback-variable": {
-      "count": 3
+      "count": 2
     },
     "unicorn/prefer-string-raw": {
       "count": 3

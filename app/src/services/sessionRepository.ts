@@ -57,6 +57,7 @@ export async function finishWorkout(input: FinishWorkoutInput): Promise<FinishWo
 
   try {
     saveResult = await createWorkoutWithSets({
+      expectedUserId: input.expectedUserId,
       name: input.name,
       notes: input.notes,
       templateId: input.templateId ?? null,
@@ -116,6 +117,9 @@ export async function createWorkoutWithSets(
     throw new WorkoutSaveValidationError('no-valid-set-rows', 'Provide between 1 and 1000 completed sets.');
   }
   const user = await getAuthenticatedUserOrThrow();
+  if (!input.expectedUserId || user.id !== input.expectedUserId) {
+    throw new Error('Account changed before saving. Return to the original account to finish the workout.');
+  }
   const startTime = normalizeIsoTimestamp(input.startTime, 'Workout start time');
   const endTime = normalizeIsoTimestamp(input.endTime, 'Workout end time');
   const sessionStartTime = normalizeIsoTimestamp(input.sessionStartTime ?? input.startTime, 'Workout session identity');
@@ -139,7 +143,7 @@ export async function createWorkoutWithSets(
     notes: normalizeWriteText(input.notesByExerciseId?.[id], 1000),
   }));
   const { data, error } = await supabase.rpc('create_workout_atomic', {
-    p_expected_user_id: user.id,
+    p_expected_user_id: input.expectedUserId,
     p_workout: {
       name: sanitizeText(input.name, { maxLength: INPUT_LIMITS.nameMax, allowEmpty: true }) ?? 'Untitled Workout',
       notes: normalizeWriteText(input.notes, INPUT_LIMITS.notesMax),

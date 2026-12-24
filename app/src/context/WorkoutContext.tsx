@@ -61,6 +61,9 @@ type WorkoutContextValue = {
   isDraftRecoveryPending: boolean;
   /** True once a persisted draft has been restored into this session. */
   didRestoreDraft: boolean;
+  draftConflict: 'changed' | 'removed' | null;
+  isDraftCurrent: () => boolean;
+  openLatestDraft: () => Promise<boolean | undefined>;
   clearDraft: () => Promise<void>;
   clock: WorkoutClock | null;
   getWorkoutSaveTimes: () => ReturnType<typeof getWorkoutSaveTimes>;
@@ -141,7 +144,10 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     setActiveExercisesWithRef(exercises);
   }, [setActiveExercisesWithRef]);
 
-  const { isDraftRecoveryPending, didRestoreDraft, clearDraft: clearPersistedDraft, resetDraftRecovery } = useWorkoutDraft({
+  const {
+    isDraftRecoveryPending, didRestoreDraft, clearDraft: clearPersistedDraft, resetDraftRecovery,
+    draftConflict, isDraftCurrent, openLatestDraft: reloadDraft,
+  } = useWorkoutDraft({
     userId: currentUserId,
     clock,
     templateId: activeTemplateId,
@@ -415,6 +421,8 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     resetWorkoutSession();
   }, [clearExercises, resetWorkoutSession]);
 
+  const openLatestDraft = useCallback(() => reloadDraft(clearWorkout), [clearWorkout, reloadDraft]);
+
   const latestExerciseName = useMemo(() => {
     const latest = activeExercises[activeExercises.length - 1];
     return latest?.exercise.name ?? null;
@@ -441,6 +449,9 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     moveExercise,
     workoutName,
     setWorkoutName,
+    draftConflict,
+    isDraftCurrent,
+    openLatestDraft,
     isDraftRecoveryPending,
     didRestoreDraft,
     clearDraft,
@@ -474,6 +485,9 @@ function WorkoutSessionProvider({ children, currentUserId }: WorkoutProviderProp
     latestExerciseName,
     markExerciseInteracted,
     moveExercise,
+    draftConflict,
+    isDraftCurrent,
+    openLatestDraft,
     isDraftRecoveryPending,
     didRestoreDraft,
     workoutName,

@@ -2,7 +2,7 @@ import type { ExerciseLibraryEquipmentFilter, ExerciseLibraryMuscleFilter } from
 import { getErrorMessage } from '@/services/serviceErrors';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import {
   ActivityIndicator,
   Platform,
@@ -40,6 +40,7 @@ import { useWorkoutContext } from '@/context/WorkoutContext';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { ActiveWorkoutHeader } from '@/components/workout/ActiveWorkoutHeader';
+import { WorkoutDraftConflict } from '@/components/workout/WorkoutDraftConflict';
 import { WorkoutRestTimer } from '@/components/workout/WorkoutRestTimer';
 import { WorkoutSummary } from '@/components/workout/WorkoutSummary';
 import { ConfirmModal } from '@/components/common/ConfirmModal';
@@ -93,6 +94,18 @@ const EQUIPMENT_FILTER_CHIP_KEYS: readonly ExerciseLibraryEquipmentFilter[] = [
 ];
 
 export default function ActiveWorkout() {
+  const { draftConflict } = useWorkoutContext();
+  const [returnToTraining, setReturnToTraining] = useState(false);
+  if (returnToTraining) {
+    return <Redirect href="/(tabs)/workout" />;
+  }
+  if (draftConflict) {
+    return <WorkoutDraftConflict removed={draftConflict === 'removed'} onReturn={() => setReturnToTraining(true)} />;
+  }
+  return <WorkoutEditor />;
+}
+
+function WorkoutEditor() {
   const { t } = useTranslation();
   const { showToast } = useAppToast();
   const { language } = usePreferences();
@@ -125,6 +138,7 @@ export default function ActiveWorkout() {
   }, [searchParams.copyFromWorkoutId]);
 
   const {
+    currentUserId,
     getWorkoutSaveTimes,
     safeDeactivateKeepAwake,
     activeTemplateId,
@@ -142,6 +156,7 @@ export default function ActiveWorkout() {
     addExercise,
     clearExercises,
     clearDraft,
+    isDraftCurrent,
     resetWorkoutSession,
     workoutName,
     setWorkoutName,
@@ -298,6 +313,7 @@ export default function ActiveWorkout() {
   );
 
   const preload = useWorkoutPreload({
+    activeExercisesRef,
     templateId: routeTemplateId,
     copyFromWorkoutId: routeCopyFromWorkoutId,
     isDraftRecoveryPending,
@@ -337,7 +353,7 @@ export default function ActiveWorkout() {
   }
 
   async function handleFinishWorkout() {
-    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0) {
+    if (finishSubmittingRef.current || !finishPreview || finishPreview.setCount === 0 || !isDraftCurrent()) {
       return;
     }
 
@@ -352,6 +368,7 @@ export default function ActiveWorkout() {
 
     try {
       const result = await completeWorkout({
+        expectedUserId: currentUserId,
         name: normalizedWorkoutName,
         notes: null,
         templateId: activeTemplateId,
@@ -395,6 +412,9 @@ export default function ActiveWorkout() {
       return;
     }
 
+    if (!isDraftCurrent()) {
+      return;
+    }
     setIsDiscardingWorkout(true);
 
     try {
@@ -419,6 +439,7 @@ export default function ActiveWorkout() {
     }
   }, [
     clearDraft,
+    isDraftCurrent,
     clearExercises,
     isDiscardingWorkout,
     isSubmitting,
@@ -546,6 +567,14 @@ export default function ActiveWorkout() {
           style={styles.scrollView}
           contentContainerStyle={styles.scrollContent}
         >
+          {preload.blocked && (
+            <View style={styles.statusCard}>
+              <Text accessibilityRole="alert" style={styles.statusSubtitle}>{t('workout.keptCurrentWorkout')}</Text>
+              <TouchableOpacity style={styles.statusRetryButton} accessibilityRole="button" onPress={preload.dismissNotice}>
+                <Text style={styles.statusRetryButtonText}>{t('common.ok')}</Text>
+              </TouchableOpacity>
+            </View>
+          )}
           {preload.isLoading && activeExercises.length === 0 ? (
             <View style={styles.statusCard}>
               <ActivityIndicator size="small" color={palette.accent} />

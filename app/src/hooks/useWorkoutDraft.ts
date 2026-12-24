@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { AppState, Platform } from 'react-native';
 import type { ActiveExercise } from '@/hooks/useActiveWorkoutState';
 import type { DraftExercise, WorkoutDraft } from '@/services/offlineSyncService';
-import { SCHEMA_VERSION, clearWorkoutDraft, loadWorkoutDraft, saveWorkoutDraftNow } from '@/services/offlineSyncService';
+import { SCHEMA_VERSION, clearWorkoutDraft, loadWorkoutDraft, readDraftMirror, saveWorkoutDraftNow } from '@/services/offlineSyncService';
 
 import { serializeWorkoutClock } from '@/utils/workoutClock';
 import type { WorkoutClock } from '@/utils/workoutClock';
@@ -24,6 +24,12 @@ type WorkoutDraftOptions = SessionSnapshot & {
 
 type DraftSnapshot = Omit<WorkoutDraft, 'savedAt'>;
 
+type PendingWrite = {
+  draft: DraftSnapshot;
+  timer: ReturnType<typeof setTimeout>;
+  state: 'waiting' | 'writing' | 'retry';
+};
+
 type RecoveryStatus = 'pending' | 'ready' | 'restored';
 
 function buildDraftId(userId: string, sessionStartedAtMs: number) {
@@ -34,44 +40,69 @@ export function useWorkoutDraft({
   userId, clock, workoutName, templateId, exercises, exercisesRef, onRestore,
 }: WorkoutDraftOptions) {
   const [recovery, setRecovery] = useState<RecoveryStatus>(userId ? 'pending' : 'ready');
-  const pendingWrite = useRef<{ timer: ReturnType<typeof setTimeout>; draft: DraftSnapshot } | null>(null);
+  const pendingWrite = useRef<PendingWrite | null>(null);
+  const restoredExercises = useRef<ActiveExercise[] | null>(null);
   const completedDraftId = useRef<string | null>(null);
   const recoveryCancelled = useRef(false);
   const restore = useRef(onRestore);
+  const [initialMirror] = useState(() => readDraftMirror(userId));
+  const revision = useRef(initialMirror);
+  const [generation, setGeneration] = useState(0);
+  const currentGeneration = useRef(0);
+  const [draftConflict, setDraftConflict] = useState<'changed' | 'removed' | null>(null);
 
-  const getDraft = useCallback((): DraftSnapshot | null => {
-    if (!userId || !clock) {
-      return null;
-    }
-    const draftId = buildDraftId(userId, clock.sessionStartedAtMs);
-    if (completedDraftId.current === draftId) {
-      return null;
-    }
-    return {
-      schemaVersion: SCHEMA_VERSION,
-      draftId,
-      userId,
-      workoutName: workoutName ?? undefined,
-      ...serializeWorkoutClock(clock),
-      templateId,
-      exercises: exercisesRef.current.map(exerciseToDraft),
-    };
-  }, [clock, exercisesRef, templateId, userId, workoutName]);
-
-  const latestDraft = useRef(getDraft);
   useLayoutEffect(() => {
-    latestDraft.current = getDraft;
     restore.current = onRestore;
-  }, [getDraft, onRestore]);
+  }, [onRestore]);
 
-  const takePendingWrite = useCallback(() => {
-    const pending = pendingWrite.current;
-    if (pending) {
-      clearTimeout(pending.timer);
+  const cancelPendingWrite = useCallback(() => {
+    if (pendingWrite.current) {
+      clearTimeout(pendingWrite.current.timer);
       pendingWrite.current = null;
     }
-    return pending?.draft;
   }, []);
+
+  const isDraftCurrent = useCallback(() => {
+    if (generation !== currentGeneration.current) {
+      return false;
+    }
+    const current = readDraftMirror(userId);
+    if (!draftConflict && (current === undefined || current === revision.current)) {
+      return true;
+    }
+    cancelPendingWrite();
+    setDraftConflict(current === null ? 'removed' : 'changed');
+    return false;
+  }, [cancelPendingWrite, draftConflict, generation, userId]);
+
+  const flush = useCallback(function flushPending() {
+    const pending = pendingWrite.current;
+    if (!pending || !isDraftCurrent()) {
+      return;
+    }
+    if (pending.state !== 'waiting') {
+      pending.state = 'retry';
+      return;
+    }
+    clearTimeout(pending.timer);
+    pending.state = 'writing';
+    const write = saveWorkoutDraftNow(pending.draft);
+    revision.current = readDraftMirror(pending.draft.userId);
+    void write.then(saved => {
+      if (pendingWrite.current !== pending) {
+        return;
+      }
+      if (saved) {
+        pendingWrite.current = null;
+        return;
+      }
+      const retry = pending.state === 'retry';
+      pending.state = 'waiting';
+      if (retry) {
+        flushPending();
+      }
+    });
+  }, [isDraftCurrent]);
 
   useEffect(() => {
     if (!userId) {
@@ -83,7 +114,8 @@ export function useWorkoutDraft({
         return;
       }
       if (draft?.exercises.length && exercisesRef.current.length === 0) {
-        restore.current(draft, draft.exercises.map(draftToActiveExercise));
+        restoredExercises.current = draft.exercises.map(draftToActiveExercise);
+        restore.current(draft, restoredExercises.current);
         setRecovery('restored');
       } else {
         setRecovery('ready');
@@ -99,19 +131,12 @@ export function useWorkoutDraft({
   }, [exercisesRef, userId]);
 
   useEffect(() => {
-    const persistLatest = (requireExercises: boolean) => {
-      const draft = latestDraft.current();
-      if (draft && (!requireExercises || draft.exercises.length > 0)) {
-        takePendingWrite();
-        void saveWorkoutDraftNow(draft);
-      }
-    };
     const subscription = AppState.addEventListener('change', state => {
       if (state === 'inactive' || state === 'background') {
-        persistLatest(false);
+        flush();
       }
     });
-    const flush = () => persistLatest(true);
+
     const onVisibilityChange = () => {
       if (document.visibilityState === 'hidden') {
         flush();
@@ -119,6 +144,8 @@ export function useWorkoutDraft({
     };
     const isWeb = Platform.OS === 'web' && typeof window !== 'undefined';
     if (isWeb) {
+      window.addEventListener('storage', isDraftCurrent);
+      window.addEventListener('pageshow', isDraftCurrent);
       window.addEventListener('beforeunload', flush);
       window.addEventListener('pagehide', flush);
       document.addEventListener('visibilitychange', onVisibilityChange);
@@ -126,31 +153,78 @@ export function useWorkoutDraft({
     return () => {
       subscription.remove();
       if (isWeb) {
+        window.removeEventListener('storage', isDraftCurrent);
+        window.removeEventListener('pageshow', isDraftCurrent);
         window.removeEventListener('beforeunload', flush);
         window.removeEventListener('pagehide', flush);
         document.removeEventListener('visibilitychange', onVisibilityChange);
       }
-      const pending = takePendingWrite();
-      if (pending) {
-        void saveWorkoutDraftNow(pending);
-      }
+      flush();
     };
-  }, [takePendingWrite]);
+  }, [flush, isDraftCurrent]);
 
-  useEffect(() => {
-    const draft = getDraft();
-    if (draft) {
-      takePendingWrite();
-      const timer = setTimeout(() => {
-        pendingWrite.current = null;
-        void saveWorkoutDraftNow(draft);
-      }, WRITE_DEBOUNCE_MS);
-      pendingWrite.current = { timer, draft };
+  useLayoutEffect(() => {
+    if (!userId || !clock || draftConflict) {
+      return;
     }
-  }, [exercises, getDraft, takePendingWrite]);
+    const restored = restoredExercises.current;
+    restoredExercises.current = null;
+    const draftId = buildDraftId(userId, clock.sessionStartedAtMs);
+    if (restored === exercises || completedDraftId.current === draftId) {
+      return;
+    }
+    cancelPendingWrite();
+    const draft = {
+      schemaVersion: SCHEMA_VERSION,
+      draftId,
+      userId,
+      workoutName: workoutName ?? undefined,
+      ...serializeWorkoutClock(clock),
+      templateId,
+      exercises: exercises.map(exerciseToDraft),
+    };
+    pendingWrite.current = { draft, state: 'waiting', timer: setTimeout(flush, WRITE_DEBOUNCE_MS) };
+  }, [cancelPendingWrite, clock, draftConflict, exercises, flush, templateId, userId, workoutName]);
+
+  const openLatestDraft = useCallback(async (reset: () => void) => {
+    if (!userId) {
+      return;
+    }
+    const version = readDraftMirror(userId);
+    if ((version === null) !== (draftConflict === 'removed')) {
+      isDraftCurrent();
+      return false;
+    }
+    if (version === undefined) {
+      return false;
+    }
+    const draft = version === null ? null : await loadWorkoutDraft(userId);
+    if (version !== null && !draft) {
+      return false;
+    }
+    if (generation !== currentGeneration.current) {
+      return false;
+    }
+    if (version !== readDraftMirror(userId)) {
+      isDraftCurrent();
+      return;
+    }
+    cancelPendingWrite();
+    revision.current = version;
+    currentGeneration.current += 1;
+    setGeneration(currentGeneration.current);
+    reset();
+    if (draft?.exercises.length) {
+      restoredExercises.current = draft.exercises.map(draftToActiveExercise);
+      restore.current(draft, restoredExercises.current);
+    }
+    setRecovery(draft?.exercises.length ? 'restored' : 'ready');
+    setDraftConflict(null);
+    return true;
+  }, [cancelPendingWrite, draftConflict, generation, isDraftCurrent, userId]);
 
   const clearDraft = useCallback(async () => {
-    if (!userId) {
+    if (!userId || !isDraftCurrent()) {
       return;
     }
     recoveryCancelled.current = true;
@@ -158,15 +232,21 @@ export function useWorkoutDraft({
     if (clock) {
       completedDraftId.current = buildDraftId(userId, clock.sessionStartedAtMs);
     }
-    takePendingWrite();
-    await clearWorkoutDraft(userId);
-  }, [clock, takePendingWrite, userId]);
+    cancelPendingWrite();
+    const clearing = clearWorkoutDraft(userId);
+    revision.current = readDraftMirror(userId);
+    await clearing;
+  }, [clock, cancelPendingWrite, isDraftCurrent, userId]);
 
   const resetDraftRecovery = useCallback(() => {
     setRecovery(current => current === 'restored' ? 'ready' : current);
   }, []);
 
-  return { isDraftRecoveryPending: recovery === 'pending', didRestoreDraft: recovery === 'restored', clearDraft, resetDraftRecovery };
+  return {
+    draftConflict, isDraftCurrent, openLatestDraft, clearDraft, resetDraftRecovery,
+    isDraftRecoveryPending: recovery === 'pending',
+    didRestoreDraft: recovery === 'restored',
+  };
 }
 
 function exerciseToDraft(exercise: ActiveExercise): DraftExercise {

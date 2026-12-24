@@ -60,6 +60,15 @@ function getWebStorage() {
   }
 }
 
+export function readDraftMirror(userId: string | null) {
+  try {
+    return userId ? getWebStorage()?.getItem(SYNC_DRAFT_KEY_PREFIX + userId) : undefined;
+  } catch (error) {
+    console.warn('[offlineSyncService] Failed to load draft mirror:', error);
+    return undefined;
+  }
+}
+
 function isDraftExercise(exercise: DraftExercise) {
   return exercise !== null && typeof exercise === 'object' && typeof exercise.id === 'string'
     && typeof exercise.exerciseId === 'string' && typeof exercise.exerciseName === 'string'
@@ -94,28 +103,36 @@ function savedAt(draft: WorkoutDraft | null) {
   return Number.isFinite(timestamp) ? timestamp : 0;
 }
 
-const pendingWrites = new Map<string, Promise<void>>();
+const pendingWrites = new Map<string, Promise<boolean>>();
 
 async function writeInOrder(userId: string, operation: () => Promise<void>) {
-  const write = (pendingWrites.get(userId) ?? Promise.resolve()).then(operation).catch((error: unknown) => {
+  const write = (pendingWrites.get(userId) ?? Promise.resolve()).then(operation).then(() => true).catch((error: unknown) => {
     console.warn('[offlineSyncService] Draft storage write failed:', error);
+    return false;
   });
   pendingWrites.set(userId, write);
-  await write;
+  const saved = await write;
   if (pendingWrites.get(userId) === write) {
     pendingWrites.delete(userId);
   }
+  return saved;
 }
 
-export function saveWorkoutDraftNow(draft: Omit<WorkoutDraft, 'savedAt'>): Promise<void> {
+export async function saveWorkoutDraftNow(draft: Omit<WorkoutDraft, 'savedAt'>): Promise<boolean> {
   const payload = JSON.stringify({ ...draft, savedAt: new Date().toISOString() });
   const { userId } = draft;
+  let mirrored = false;
   try {
-    getWebStorage()?.setItem(SYNC_DRAFT_KEY_PREFIX + userId, payload);
+    const storage = getWebStorage();
+    if (storage) {
+      storage.setItem(SYNC_DRAFT_KEY_PREFIX + userId, payload);
+      mirrored = true;
+    }
   } catch (error) {
     console.warn('[offlineSyncService] Draft mirror save failed:', error);
   }
-  return writeInOrder(userId, () => AsyncStorage.setItem(DRAFT_KEY_PREFIX + userId, payload));
+  const saved = await writeInOrder(userId, () => AsyncStorage.setItem(DRAFT_KEY_PREFIX + userId, payload));
+  return saved || mirrored;
 }
 
 export async function loadWorkoutDraft(userId: string): Promise<WorkoutDraft | null> {
@@ -127,20 +144,15 @@ export async function loadWorkoutDraft(userId: string): Promise<WorkoutDraft | n
     console.warn('[offlineSyncService] Failed to load draft:', error);
   }
 
-  let mirror: WorkoutDraft | null = null;
-  try {
-    mirror = parseDraft(getWebStorage()?.getItem(SYNC_DRAFT_KEY_PREFIX + userId) ?? null, userId);
-  } catch (error) {
-    console.warn('[offlineSyncService] Failed to load draft mirror:', error);
-  }
+  const mirror = parseDraft(readDraftMirror(userId) ?? null, userId);
   return mirror && savedAt(mirror) >= savedAt(asyncDraft) ? mirror : asyncDraft;
 }
 
-export function clearWorkoutDraft(userId: string): Promise<void> {
+export async function clearWorkoutDraft(userId: string): Promise<void> {
   try {
     getWebStorage()?.removeItem(SYNC_DRAFT_KEY_PREFIX + userId);
   } catch (error) {
     console.warn('[offlineSyncService] Failed to clear draft mirror:', error);
   }
-  return writeInOrder(userId, () => AsyncStorage.removeItem(DRAFT_KEY_PREFIX + userId));
+  await writeInOrder(userId, () => AsyncStorage.removeItem(DRAFT_KEY_PREFIX + userId));
 }

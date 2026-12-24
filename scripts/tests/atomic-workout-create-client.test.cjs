@@ -13,17 +13,21 @@ function setup(error = null, switchAccount = false) {
     from() { throw Error('Unexpected non-atomic write'); },
     rpc: async (name, args) => {
       calls.push({ name, args });
+      if (name === 'workout_record_summaries') return { data: [], error: null };
       if (switchAccount) userId = 'different';
       return { error, data: error ? null : { workout_id: 'saved', inserted_set_count: 1, start_time: '2026-10-18T10:00:00Z', end_time: '2026-10-18T10:10:00Z' } };
     },
   };
   const dependencies = { '@/services/supabase': { supabase } };
   const types = createSourceLoader()('app/src/services/workoutSession.types.ts');
-  const { createWorkoutWithSets } = createSourceLoader({ ...dependencies, './workoutSession.types': types })('app/src/services/sessionRepository.ts');
-  return { calls, createWorkoutWithSets };
+  const load = createSourceLoader({ ...dependencies, './workoutSession.types': types });
+  const { createWorkoutWithSets } = load('app/src/services/sessionRepository.ts');
+  const { completeWorkout } = load('app/src/services/workoutCompletion.ts');
+  return { calls, createWorkoutWithSets, completeWorkout };
 }
 
 const input = {
+  expectedUserId: 'owner',
   sessionStartTime: '2026-10-18T09:59:00Z', name: '  Treino  ', startTime: '2026-10-18T10:00:00Z', endTime: '2026-10-18T10:10:00Z',
   setDrafts: [{ exerciseId: 'exercise', setNumber: 1, weight: 30.126, reps: 8, side: 'left' }],
 };
@@ -54,6 +58,29 @@ test('invalid rows cannot be silently dropped before saving the remaining workou
   assert.equal(calls.length, 0);
 });
 
+
+test('finishing a workout sends the active owner and clears the confirmed draft once', async () => {
+  const { calls, completeWorkout } = setup();
+  let clears = 0;
+  const workout = { ...input, setDrafts: [{ ...input.setDrafts[0], completed: true }] };
+  const saved = await completeWorkout(workout, async () => { clears += 1; });
+  const writes = calls.filter(call => call.name === 'create_workout_atomic');
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].args.p_expected_user_id, input.expectedUserId);
+  assert.equal(saved.workoutId, 'saved');
+  assert.equal(clears, 1);
+});
+
+test('a missing or different workout owner prevents submission and preserves the draft', async () => {
+  const { calls, completeWorkout } = setup();
+  let cleared = false;
+  for (const expectedUserId of ['previous', null, undefined]) {
+    const workout = { ...input, expectedUserId, setDrafts: [{ ...input.setDrafts[0], completed: true }] };
+    await assert.rejects(completeWorkout(workout, async () => { cleared = true; }), /Account changed/);
+    assert.equal(calls.length, 0);
+    assert.equal(cleared, false);
+  }
+});
 
 test('a response received after switching accounts cannot complete the new account session', async () => {
   const { calls, createWorkoutWithSets } = setup(null, true);

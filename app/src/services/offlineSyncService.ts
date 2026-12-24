@@ -60,6 +60,15 @@ function getWebStorage() {
   }
 }
 
+export function readDraftMirror(userId: string | null) {
+  try {
+    return userId ? getWebStorage()?.getItem(SYNC_DRAFT_KEY_PREFIX + userId) : undefined;
+  } catch (error) {
+    console.warn('[offlineSyncService] Failed to load draft mirror:', error);
+    return undefined;
+  }
+}
+
 function isDraftExercise(exercise: DraftExercise) {
   return exercise !== null && typeof exercise === 'object' && typeof exercise.id === 'string'
     && typeof exercise.exerciseId === 'string' && typeof exercise.exerciseName === 'string'
@@ -135,12 +144,7 @@ export async function loadWorkoutDraft(userId: string): Promise<WorkoutDraft | n
     console.warn('[offlineSyncService] Failed to load draft:', error);
   }
 
-  let mirror: WorkoutDraft | null = null;
-  try {
-    mirror = parseDraft(getWebStorage()?.getItem(SYNC_DRAFT_KEY_PREFIX + userId) ?? null, userId);
-  } catch (error) {
-    console.warn('[offlineSyncService] Failed to load draft mirror:', error);
-  }
+  const mirror = parseDraft(readDraftMirror(userId) ?? null, userId);
   return mirror && savedAt(mirror) >= savedAt(asyncDraft) ? mirror : asyncDraft;
 }
 

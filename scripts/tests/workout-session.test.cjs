@@ -506,7 +506,7 @@ async function openWorkoutTab(t, values, options = {}) {
     removeItem: key => values.delete(key),
   };
   const app = await setup(t, { ...options, platform: 'web', values, window: { ...target, localStorage }, document: target });
-  return { app, leave: () => listeners.get('pagehide')() };
+  return { app, leave: () => listeners.get('pagehide')(), notify: () => listeners.get('storage')() };
 }
 
 test('leaving an idle tab preserves later edits made in another tab', async t => {
@@ -538,6 +538,78 @@ test('restoring an idle tab cannot recreate a draft cleared in another tab', asy
   second.leave();
   await second.app.changeUser(null);
   assert.equal(await second.app.storage.loadWorkoutDraft('A'), null);
+});
+
+test('a stale edit and discard cannot replace the other tab before its storage event arrives', async t => {
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const second = await openWorkoutTab(t, values);
+  await first.app.run(c => c.updateExerciseNotes('block-A', 'newer'));
+  await first.app.background();
+  await second.app.run(c => c.updateExerciseNotes('block-A', 'stale'));
+  await second.app.background();
+  assert.equal((await second.app.storage.loadWorkoutDraft('A')).exercises[0].notes, 'newer');
+  assert.equal(second.app.current.draftConflict, 'changed');
+  await second.app.run(c => c.clearDraft());
+  assert.equal((await second.app.storage.loadWorkoutDraft('A')).exercises[0].notes, 'newer');
+});
+
+test('opening the latest workout cancels pending edits and restores the correct account', async t => {
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const second = await openWorkoutTab(t, values);
+  await second.app.run(c => c.updateExerciseNotes('block-A', 'unsaved'));
+  await first.app.run(c => c.updateExerciseNotes('block-A', 'latest'));
+  await first.app.background();
+  await second.app.run(() => second.notify());
+  assert.equal(second.app.current.draftConflict, 'changed');
+  assert.equal(second.app.current.activeExercises[0].notes, 'unsaved');
+  await second.app.run(c => c.openLatestDraft());
+  assert.equal(second.app.current.activeExercises[0].notes, 'latest');
+  assert.equal(second.app.current.draftConflict, null);
+  await second.app.run(c => c.updateExerciseNotes('block-A', 'resumed'));
+  await second.app.background();
+  assert.equal((await first.app.storage.loadWorkoutDraft('A')).exercises[0].notes, 'resumed');
+  await first.app.changeUser('B');
+  await first.app.run(() => first.notify());
+  assert.equal(first.app.current.draftConflict, null);
+  assert.equal(first.app.current.activeExercises.length, 0);
+});
+
+test('a removed workout stays cleared after opening the latest version', async t => {
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const second = await openWorkoutTab(t, values);
+  await first.app.run(c => c.clearDraft());
+  await second.app.run(() => second.notify());
+  assert.equal(second.app.current.draftConflict, 'removed');
+  await second.app.run(c => c.openLatestDraft());
+  assert.equal(second.app.current.hasActiveWorkout, false);
+  assert.equal(second.app.current.didRestoreDraft, false);
+  assert.equal(second.app.current.clock, null);
+  await second.app.background();
+  assert.equal(await first.app.storage.loadWorkoutDraft('A'), null);
+});
+
+test('a late response for the old workout cannot clear the new session', async t => {
+  const values = new Map();
+  const first = await openWorkoutTab(t, values);
+  await first.app.run(c => c.setActiveExercisesWithRef([exercise('A')]));
+  await first.app.background();
+  const finishOld = first.app.current.clearDraft;
+  const second = await openWorkoutTab(t, values);
+  await second.app.run(c => c.setActiveExercisesWithRef([exercise('B')]));
+  await second.app.background();
+  await first.app.run(() => first.notify());
+  await first.app.run(c => c.openLatestDraft());
+  await first.app.run(() => finishOld());
+  assert.equal((await second.app.storage.loadWorkoutDraft('A'))?.exercises[0].exerciseId, 'B');
 });
 
 test('a malformed newer draft falls back to a valid older web mirror', async t => {
